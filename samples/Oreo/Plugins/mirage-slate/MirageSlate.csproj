@@ -1,0 +1,12 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="../MissionTerrain.cs" Link="MissionTerrain.cs" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Reference Include="CnCNetClient.Contracts" HintPath="$(CncNetClientDir)/CnCNetClient.Contracts.dll" Private="false" />
+    <Reference Include="CnCNetClient.Plugin.Abstractions" HintPath="$(CncNetClientDir)/CnCNetClient.Plugin.Abstractions.dll" Private="false" />
+    <None Update="plugin.ini" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

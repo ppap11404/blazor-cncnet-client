@@ -1,0 +1,82 @@
+@namespace Vera20k.Renderer
+@using BlazorCncnetClient.Infrastructure
+@using CnCNetClient.Core.I18N
+@using Microsoft.AspNetCore.Components
+@using Microsoft.JSInterop
+@implements IDisposable
+@inject ClientSettingsDraft Draft
+@inject IJSRuntime JS
+@inject ITranslationService TranslationService
+@inject RendererProfile Profile
+
+@if (Draft.Enabled)
+{
+    <span @ref="_marker" data-vera-settings data-vera-ready="@(Draft.Ready ? "yes" : "no")" hidden></span>
+    @if (Draft.Error is { } error)
+    {
+        <span class="set-hint" role="status">@error</span>
+    }
+}
+
+@code {
+    private ElementReference _marker;
+    private DotNetObjectReference<SettingsCoordinator>? _handle;
+    private bool _disposed;
+
+    protected override void OnInitialized()
+    {
+        if (!Draft.Enabled)
+            return;
+        Draft.Open();
+        ApplyTranslations();
+        TranslationService.LanguageChanged += ApplyTranslations;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender || !Draft.Enabled)
+            return;
+
+        _handle = DotNetObjectReference.Create(this);
+        // The host loads manifest scripts asynchronously after mounting its layout.
+        for (int retry = 0; retry < 25 && !_disposed; retry++)
+        {
+            try
+            {
+                await JS.InvokeVoidAsync("veraSettings.attach", _marker, _handle);
+                return;
+            }
+            catch (JSDisconnectedException) { return; }
+            catch (JSException) { await Task.Delay(100); }
+        }
+    }
+
+    [JSInvokable]
+    public string? SaveForHost()
+    {
+        try
+        {
+            Draft.Save();
+            return null;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException)
+        {
+            return ClientSettingsDraft.Text("无法写入 VERA.INI，请检查路径及权限后重试。",
+                "Could not write VERA.INI. Check its path and permissions, then retry.");
+        }
+    }
+
+    private void ApplyTranslations()
+    {
+        if (ClientSettingsDraft.Chinese && File.Exists(Profile.TranslationPath))
+            Translation.Instance.AppendValuesFromIniFile(Profile.TranslationPath);
+    }
+
+    public void Dispose()
+    {
+        TranslationService.LanguageChanged -= ApplyTranslations;
+        _disposed = true;
+        _handle?.Dispose();
+        Draft.Close();
+    }
+}

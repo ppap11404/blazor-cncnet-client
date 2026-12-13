@@ -1,0 +1,19 @@
+{
+  "id": "oreo-afterfall",
+  "name": {
+    "zh": "余烬之城 · AFTERFALL",
+    "en": "Afterfall"
+  },
+  "summary": {
+    "zh": "Oreo 海战与舰舱主题。可从显示设置切换，音效缺失时沿用客户端原声。",
+    "en": "Oreo naval theme with optional local sounds. Toggle from Display settings."
+  },
+  "repo": "https://github.com/ppap11404/blazor-cncnet-client",
+  "branch": "main",
+  "author": "Oreo",
+  "tags": [
+    "theme",
+    "UI"
+  ],
+  "minApiVersion": 1
+}

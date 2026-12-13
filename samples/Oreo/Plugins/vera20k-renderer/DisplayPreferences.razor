@@ -1,0 +1,55 @@
+@namespace Vera20k.Renderer
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@inject ClientSettingsDraft Draft
+@using static Vera20k.Renderer.ClientSettingsDraft
+
+@if (Draft.Ready)
+{
+    <div class="set-row" data-setting="VERA:GameResolution">
+        <div class="set-info">
+            <label class="set-name" for="vera-game-resolution">@Text("游戏分辨率", "Game resolution")</label>
+            <span class="set-hint">@Text("保存后下次启动游戏时优先使用此分辨率。自动模式会检测显示器。", "The next game launch uses this resolution. Auto detects the monitor.")</span>
+        </div>
+        <div class="set-ctl">
+            <select id="vera-game-resolution" class="set-select" value="@Draft.Resolution" @onchange="ChangeResolution">
+                @foreach (var value in Resolutions.Append(Draft.Resolution).Distinct())
+                {
+                    <option value="@value">@(value == Auto ? Text("自动", "Auto") : value.Replace("x", " × "))</option>
+                }
+            </select>
+        </div>
+    </div>
+    @foreach (var (key, chinese, english) in Toggles)
+    {
+        var id = $"vera-display-{key}";
+        <div class="set-row" data-setting="@($"VERA:{key}")">
+            <div class="set-info">
+                <label class="set-name" for="@id">@Text(chinese, english)</label>
+                @if (key == "MouseWheelZoom")
+                {
+                    <span class="set-hint">@Text("控制玩家在战场上的滚轮缩放。观察者默认可用。", "Controls wheel zoom for players. Observers can zoom by default.")</span>
+                }
+            </div>
+            <div class="set-ctl">
+                <label class="set-toggle">
+                    <input id="@id" type="checkbox" checked="@Draft.Flag(key)" @onchange="e => Draft.SetFlag(key, e.Value is true)" />
+                    <span class="tk"></span>
+                </label>
+            </div>
+        </div>
+    }
+}
+
+@code {
+    private static readonly (string Key, string Chinese, string English)[] Toggles =
+    [
+        ("FullScreen", "全屏", "Fullscreen"),
+        ("VSync", "垂直同步", "Vertical sync"),
+        ("PerformanceStats", "性能统计", "Performance stats"),
+        ("MouseWheelZoom", "鼠标滚轮缩放", "Mouse wheel zoom"),
+    ];
+
+    protected override void OnInitialized() => Draft.Open();
+    private void ChangeResolution(ChangeEventArgs e) => Draft.Set("GameResolution", e.Value?.ToString() ?? Auto);
+}

@@ -1,0 +1,24 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" viewBox="0 0 654 148">
+ <defs>
+  <g id="o"><path d="M62 4H23L3 25v99l19 20h40v-32H45l-4-5V40l5-5h16ZM69 4h39l20 21v99l-19 20H69v-32h17l4-5V40l-5-5H69Z"/></g>
+  <filter id="distress" x="0%" y="0%" width="100%" height="100%" color-interpolation-filters="sRGB">
+   <feTurbulence type="fractalNoise" baseFrequency=".25 .35" numOctaves="4" seed="18" result="dust"/>
+   <feColorMatrix in="dust" values="0 0 0 0 0  0 0 0 0 0  0 0 0 0 0  -8 0 0 0 5.86" result="pits"/>
+   <feComposite in="SourceGraphic" in2="pits" operator="in" result="paint"/>
+   <feDisplacementMap in="paint" in2="dust" scale="2.6" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <mask id="wear">
+   <path fill="white" d="M0 0H654V148H0z"/>
+   <path fill="black" d="M0 130 238 66 110 102ZM160 38l49-11-28 8Zm91 57 152-64-98 43Zm268-17 34-6-28 4ZM411 93l219-42-133 27ZM387 24l24-6-20 7Zm41 104 65-21-37 14Z"/>
+  </mask>
+ </defs>
+ <g filter="url(#distress)" mask="url(#wear)">
+ <g fill="#e9e4d8" transform="translate(10 0) skewX(-4)">
+  <use xlink:href="#o"/>
+  <path d="M140 4h39v140h-39ZM186 4h61l19 20v45l-17 17 24 58h-43l-20-55h-24V60h37l5-5V39l-5-4h-37Z"/>
+  <path d="M280 4h39v140h-39ZM326 4h65v31h-65Zm0 55h53v29h-53Zm0 53h65v32h-65Z"/>
+  <use xlink:href="#o" x="401"/>
+ </g>
+ <path fill="#e34121" d="M551 144 602 4h22l-51 140Zm32 0L634 4h14l-51 140Z"/>
+ </g>
+</svg>

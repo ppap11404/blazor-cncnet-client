@@ -1,0 +1,91 @@
+@namespace Vera20k.Renderer
+@using System.Globalization
+@using CnCNetClient.Core
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@inject ClientSettingsDraft Draft
+@using static Vera20k.Renderer.ClientSettingsDraft
+
+@if (Draft.Ready)
+{
+    <div class="set-row" data-setting="VERA:GameSpeed">
+        <div class="set-info"><label class="set-name" for="vera-game-speed">@Text("游戏速度", "Game speed")</label></div>
+        <div class="set-ctl">
+            <input id="vera-game-speed" class="set-range" type="range" min="1" max="5" step="1" @bind="Draft.GameSpeed" @bind:event="oninput" />
+            <span class="set-val">@Draft.GameSpeed</span>
+        </div>
+    </div>
+    <div class="set-row" data-setting="VERA:Language">
+        <div class="set-info"><label class="set-name" for="vera-game-language">@Text("游戏语言", "Game language")</label></div>
+        <div class="set-ctl">
+            <select id="vera-game-language" class="set-select" value="@Draft.Get("Language")" @onchange="@(e => Update("Language", e))">
+                @foreach (var tag in Languages())
+                {
+                    <option value="@tag">@LanguageName(tag)</option>
+                }
+            </select>
+        </div>
+    </div>
+    <div class="set-row" data-setting="Options:Difficulty">
+        <div class="set-info"><label class="set-name" for="vera-game-difficulty">@Text("默认难度", "Default difficulty")</label></div>
+        <div class="set-ctl">
+            <select id="vera-game-difficulty" class="set-select" value="@Draft.Get("Difficulty")" @onchange="@(e => Update("Difficulty", e))">
+                <option value="0">@Text("简单", "Easy")</option>
+                <option value="1">@Text("正常", "Normal")</option>
+                <option value="2">@Text("困难", "Hard")</option>
+            </select>
+        </div>
+    </div>
+    <div class="set-row" data-setting="VERA:HouseColorStrength">
+        <div class="set-info"><label class="set-name" for="vera-game-color-strength">@Text("队伍颜色强度", "Team color strength")</label></div>
+        <div class="set-ctl">
+            <input id="vera-game-color-strength" class="set-range" type="range" min="1" max="10" step="1"
+                   value="@Draft.Get("HouseColorStrength")" @oninput="@(e => Update("HouseColorStrength", e))" />
+            <span class="set-val">@Draft.Get("HouseColorStrength")</span>
+        </div>
+    </div>
+    <div class="set-row" data-setting="VERA:BuildingProductionQueue">
+        <div class="set-info"><label class="set-name" for="vera-game-build-queue">@Text("建筑生产队列", "Building production queue")</label></div>
+        <div class="set-ctl">
+            <label class="set-toggle">
+                <input id="vera-game-build-queue" type="checkbox" checked="@Draft.Flag("BuildingProductionQueue")" @onchange="ToggleQueue" />
+                <span class="tk"></span>
+            </label>
+        </div>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized() => Draft.Open();
+    private void Update(string key, ChangeEventArgs e) => Draft.Set(key, e.Value?.ToString() ?? "");
+    private void ToggleQueue(ChangeEventArgs e) => Draft.SetFlag("BuildingProductionQueue", e.Value is true);
+
+    private IEnumerable<string> Languages()
+    {
+        var values = new SortedSet<string>(StringComparer.OrdinalIgnoreCase) { "", "zh-CN", "en", Draft.Get("Language") };
+        string folder = Path.Combine(ProgramConstants.GamePath, "languages");
+        if (Directory.Exists(folder))
+            foreach (string path in Directory.EnumerateFiles(folder, "vera20k.*.ini"))
+                values.Add(Path.GetFileNameWithoutExtension(path)["vera20k.".Length..]);
+        return values;
+    }
+
+    private static string LanguageName(string tag)
+    {
+        if (tag.Length == 0)
+            return Text("自动", "Auto");
+        if (tag.Equals("zh-CN", StringComparison.OrdinalIgnoreCase))
+            return Text("中文（中国）", "Chinese (China)");
+        if (Chinese && ChineseLanguageNames.TryGetValue(tag, out var name))
+            return name;
+        try { return CultureInfo.GetCultureInfo(tag).NativeName; }
+        catch (CultureNotFoundException) { return tag; }
+    }
+
+    private static readonly Dictionary<string, string> ChineseLanguageNames = new(StringComparer.OrdinalIgnoreCase)
+    {
+        ["ar"] = "阿拉伯语", ["de"] = "德语", ["en"] = "英语", ["es"] = "西班牙语",
+        ["ko"] = "韩语", ["pt-BR"] = "葡萄牙语（巴西）", ["ru"] = "俄语", ["sv"] = "瑞典语",
+        ["th"] = "泰语", ["tr"] = "土耳其语", ["vi"] = "越南语", ["zh-TW"] = "繁体中文",
+    };
+}

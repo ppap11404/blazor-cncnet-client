@@ -1,0 +1,26 @@
+@namespace Vera20k.Renderer
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@inject ClientSettingsDraft Draft
+@using static Vera20k.Renderer.ClientSettingsDraft
+
+@if (Draft.Ready)
+{
+    <div class="set-row" data-setting="Video:VeraGraphicsApi">
+        <div class="set-info">
+            <label class="set-name" for="vera-graphics-api">@Text("游戏渲染器", "Game renderer")</label>
+            <span class="set-hint">@Text("保存后下次启动游戏时生效。", "Applies on the next game launch after saving.")</span>
+        </div>
+        <div class="set-ctl">
+            <select id="vera-graphics-api" class="set-select" value="@Draft.Get("GraphicsAPI")" @onchange="ChangeRenderer">
+                <option value="@RendererProfile.Vulkan">Vulkan</option>
+                <option value="@RendererProfile.DirectX12">DirectX 12</option>
+            </select>
+        </div>
+    </div>
+}
+
+@code {
+    private void ChangeRenderer(ChangeEventArgs e) => Draft.Set("GraphicsAPI", RendererProfile.Normalize(e.Value?.ToString()));
+    protected override void OnInitialized() => Draft.Open();
+}

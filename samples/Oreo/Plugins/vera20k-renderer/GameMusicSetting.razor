@@ -1,0 +1,25 @@
+@namespace Vera20k.Renderer
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@inject ClientSettingsDraft Draft
+@using static Vera20k.Renderer.ClientSettingsDraft
+
+@if (Draft.Ready)
+{
+    <div class="set-row" data-setting="VERA:GameRoomMusic">
+        <div class="set-info">
+            <label class="set-name" for="vera-game-room-music">@Text("游戏音乐", "Game music")</label>
+            <span class="set-hint">@Text("允许在游戏房间中继续播放主菜单音乐。", "Allow menu music to continue in game rooms.")</span>
+        </div>
+        <div class="set-ctl">
+            <label class="set-toggle">
+                <input id="vera-game-room-music" type="checkbox" @bind="Draft.GameMusic" />
+                <span class="tk"></span>
+            </label>
+        </div>
+    </div>
+}
+
+@code {
+    protected override void OnInitialized() => Draft.Open();
+}

@@ -1,0 +1,20 @@
+.settings:has([data-vera-ready="yes"]) .set-panel > :is(
+    [data-setting="Compatibility:Renderer"],
+    [data-setting="Video:ScreenWidth"],
+    [data-setting="Video:Video.Windowed"],
+    [data-setting="Video:NoWindowFrame"],
+    [data-setting="Video:ForceLowestDetailLevel"],
+    [data-setting="Audio:StopMusicOnMenu"],
+    [data-setting="Options:GameSpeed"],
+    [data-setting="VERA:OriginalAI"],
+    [data-setting="VERA:Kratos"],
+    [data-setting="VERA:NPatch"],
+    [data-setting="VERA:Phobos"],
+    [data-setting="VERA:CustomEndGameBanner"],
+    [data-setting="VERA:CustomEndGameScore"],
+    [data-setting="VERA:CustomEndGameMovie"],
+    [data-setting="VERA:HdMapPreviews"]
+),
+.settings .set-nav-item[data-vera-hidden-tab] {
+    display: none;
+}

@@ -209,11 +209,21 @@
             SetDraft("language", code);
     }
 
-    private void OnThemeChange(ChangeEventArgs e)
+    private void OnThemeSelected(string key)
     {
-        if (e.Value?.ToString() is { Length: > 0 } key && ThemeProvider.Themes.Any(theme => theme.Key == key))
+        if (ThemeProvider.Themes.Any(theme => theme.Key == key))
             SetDraft("theme", key);
     }
+
+    /// <summary>主题下拉项：与旧原生 select 一致的“名称 · 副标题”文案。</summary>
+    private IReadOnlyList<TextSelectItem> ThemeItems => ThemeProvider.Themes
+        .Select(theme =>
+        {
+            var name = Ui($"Settings.ThemeName.{theme.Key}", theme.Name);
+            var hint = Ui($"Settings.ThemeHint.{theme.Key}", theme.Hint);
+            return new TextSelectItem(theme.Key, string.IsNullOrEmpty(hint) ? name : $"{name} · {hint}");
+        })
+        .ToArray();
 
     /* ── 游戏渲染器选择（原版 Display render options，草稿内暂存，保存时应用） ── */
 
@@ -742,7 +752,6 @@
         Bool("notifyOnUserListChange", v => SettingsSvc.Ini.NotifyOnUserListChange.Value = v);
         Bool("pingCustomTunnels", v => SettingsSvc.Ini.PingUnofficialCnCNetTunnels.Value = v);
         Bool("mapSharing", v => SettingsSvc.Ini.EnableMapSharing.Value = v);
-        Bool("tunnelList", v => SettingsSvc.Ini.AlwaysDisplayTunnelList.Value = v);
 
         // 跟随的游戏（原版 CnCNetOptionsPanel.Save）：写设置 INI 的 [Channels] <INTERNALNAME>。
         foreach (var game in FollowableGames)
@@ -862,14 +871,7 @@
         <div class="set-row" data-setting="MultiPlayer:Theme">
             <div class="set-info"><span class="set-name">@Ui("Settings.Theme", "Interface theme")</span><span class="set-hint">@Ui("Settings.ThemeHint", "THEME · global skin")</span></div>
             <div class="set-ctl">
-                <select class="set-select" value="@GetStr("theme", ThemeProvider.Current.Key)" @onchange="OnThemeChange">
-                    @foreach (var t in ThemeProvider.Themes)
-                    {
-                        var name = Ui($"Settings.ThemeName.{t.Key}", t.Name);
-                        var hint = Ui($"Settings.ThemeHint.{t.Key}", t.Hint);
-                        <option value="@t.Key">@name@(string.IsNullOrEmpty(hint) ? "" : $" · {hint}")</option>
-                    }
-                </select>
+                <TextSelect Value="@GetStr("theme", ThemeProvider.Current.Key)" Items="ThemeItems" ValueChanged="OnThemeSelected" />
             </div>
         </div>
         <PluginSlot Key="settings.option.theme" />
@@ -1221,16 +1223,6 @@
             </div>
         </div>
         <PluginSlot Key="settings.option.mapSharing" />
-        <div class="set-row" data-setting="MultiPlayer:AlwaysDisplayTunnelList">
-            <div class="set-info"><span class="set-name">@Ui("Settings.AlwaysShowTunnelList", "Always show tunnel list")</span></div>
-            <div class="set-ctl">
-                <label class="set-toggle">
-                    <input type="checkbox" checked="@(GetBool("tunnelList", SettingsSvc.Ini.AlwaysDisplayTunnelList.Value))"
-                           @onchange="@(e => SetDraftBool("tunnelList", e))" />
-                    <span class="tk"></span>
-                </label>
-            </div>
-        </div>
         <PluginSlot Key="settings.option.tunnelList" />
         @* 跟随的游戏（原版 CnCNet 面板底部「Show game rooms from the following games」）：
            决定连接时加入哪些游戏的聊天/房间广播频道，大厅频道下拉随此选择变化。 *@

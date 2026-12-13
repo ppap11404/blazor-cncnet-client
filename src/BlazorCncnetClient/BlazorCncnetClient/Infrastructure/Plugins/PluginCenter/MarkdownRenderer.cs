@@ -7,7 +7,7 @@ namespace BlazorCncnetClient.Infrastructure.Plugins;
 
 public sealed class MarkdownRenderer
 {
-    private readonly MarkdownPipeline _pipeline = new MarkdownPipelineBuilder().DisableHtml().Build();
+    private readonly MarkdownPipeline _pipeline = new MarkdownPipelineBuilder().UsePipeTables().DisableHtml().Build();
 
     public string Render(string markdown, Uri readmeUrl)
     {
@@ -18,9 +18,8 @@ public sealed class MarkdownRenderer
             var target = link.GetDynamicUrl is null ? link.Url : link.GetDynamicUrl();
             link.GetDynamicUrl = null;
             link.Url = WebUrl(target);
-            // Present image destinations as links to avoid automatic third-party requests.
-            link.IsImage = false;
-            if (link.Url is not null) SetExternal(link);
+            // Images stay as <img> so README screenshots render; only links open externally.
+            if (!link.IsImage && link.Url is not null) SetExternal(link);
         }
         foreach (var auto in document.Descendants<AutolinkInline>().ToArray())
         {

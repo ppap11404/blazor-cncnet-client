@@ -13,10 +13,10 @@ public sealed record PluginText(string? Zh, string? En)
 }
 
 public sealed record PluginRelease(string Url);
-public sealed record PluginBuild(string Project, string? Configuration, string TargetFramework, string? Output, string? PluginId);
+public sealed record PluginBuild(string Project, string? Configuration, string TargetFramework, string? Output, string? PluginId, Dictionary<string, string>? Properties = null);
 public sealed record PluginCenterEntry(string Id, PluginText Name, PluginText? Summary, string Repo, string? Branch,
     string? Author, string[]? Tags, string? License, string? MinClientVersion, int? MinApiVersion,
-    PluginText? Readme, PluginRelease? Release, PluginBuild? Build)
+    PluginText? Readme, PluginRelease? Release, PluginBuild? Build, bool Asset = false)
 {
     public string Ref => string.IsNullOrWhiteSpace(Branch) ? "main" : Branch;
     public string DescriptorId => Build?.PluginId ?? Id;
@@ -103,6 +103,8 @@ public sealed partial class PluginCenterCatalogService(PluginCenterDefinitionSer
                 (build.Configuration is not null && !IdPattern().IsMatch(build.Configuration)) ||
                 (build.Output is not null && !Relative(build.Output))))
                 throw new InvalidDataException($"Invalid build settings for {entry.Id}.");
+            if (entry.Asset && (entry.Release is not null || entry.Build is not null))
+                throw new InvalidDataException($"Asset entries cannot declare release or build settings: {entry.Id}.");
         }
         return (file, document.Plugins);
     }
@@ -121,4 +123,10 @@ public sealed partial class PluginCenterCatalogService(PluginCenterDefinitionSer
     private static partial Regex RefPattern();
     [GeneratedRegex(@"\Anet[1-9][0-9]?\.[0-9]+(?:-[a-zA-Z][a-zA-Z0-9.]*)?\z")]
     internal static partial Regex FrameworkPattern();
+
+    [GeneratedRegex(@"\A[A-Za-z_][A-Za-z0-9_]{0,63}\z")]
+    internal static partial Regex PropertyPattern();
+
+    internal static bool ValidPropertyValue(string? value) =>
+        value is { Length: <= 512 } && !value.Any(char.IsControl);
 }

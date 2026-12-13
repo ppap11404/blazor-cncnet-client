@@ -14,13 +14,14 @@
 @inject IJSRuntime JS
 
 <div class="plugin-center">
-    <header class="plugin-center-header">
-        <button class="pc-button" @onclick='() => Nav.NavigateTo("/")'>@T("返回主菜单", "Main Menu")</button>
-        <h1>@T("插件中心", "Plugin Center")</h1>
-        <div class="plugin-operations" role="group" aria-label="@T("目录语言", "Catalog language")">
-            <button class="pc-button" aria-pressed="@Aria(_chinese)" @onclick="() => SetLanguageAsync(true)">中文</button>
-            <button class="pc-button" aria-pressed="@Aria(!_chinese)" @onclick="() => SetLanguageAsync(false)">English</button>
+    <header class="settings-top">
+        <div class="st-left">
+            <button class="mb-btn" @onclick='() => Nav.NavigateTo("/menu")'>‹ @T("返回主菜单", "Main Menu")</button>
         </div>
+        <div class="st-mid">
+            <span class="st-title">@T("插件中心", "Plugin Center")</span>
+        </div>
+        <div class="st-right"></div>
     </header>
 
     @if (_hidden)
@@ -66,6 +67,7 @@
                 }
                 else
                 {
+                    <div class="plugin-detail-header">
                     <h2>@selected.Name.In(_chinese)</h2>
                     @if (selected.Name.In(!_chinese) != selected.Name.In(_chinese))
                     {
@@ -109,10 +111,13 @@
                     }
                     @if (_error is not null)
                     {
-                        <p role="alert" class="plugin-notice">@T("操作失败", "Operation failed") — @_error</p>
-                        @if (_error.Contains("dotnet.microsoft.com/download", StringComparison.Ordinal))
+                        <p role="alert" class="plugin-notice">@T("操作失败", "Operation failed") — @(SdkMissing
+                            ? T("从源码编译插件需要安装 .NET SDK（需与插件目标框架匹配）。安装完成后回到本页重试即可。",
+                                "Building a plugin from source requires the .NET SDK (matching the plugin's target framework). Install it, then retry on this page.")
+                            : _error)</p>
+                        @if (SdkMissing)
                         {
-                            <button class="plugin-link" @onclick='() => OpenUrl("https://dotnet.microsoft.com/download")'>@T("下载 .NET SDK", "Download the .NET SDK")</button>
+                            <button class="plugin-link" @onclick='() => OpenUrl(SdkUrl)'>@T("下载 .NET SDK", "Download the .NET SDK")</button>
                         }
                     }
                     @if (_logPath is not null)
@@ -124,6 +129,7 @@
                             <div class="plugin-secondary">@_logPath</div>
                         </details>
                     }
+                    </div>
 
                     <section class="plugin-readme" aria-label="README" aria-busy="@Aria(_reading)">
                         @if (_reading)
@@ -159,22 +165,26 @@
     private readonly Dictionary<string, string?> _installed = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<string, string> _statuses = new(StringComparer.OrdinalIgnoreCase);
     private PluginCenterEntry? _selected;
-    private string? _catalogError, _notice, _error, _readmeError, _readmeText, _readmeHtml, _logPath;
+    private string? _catalogError, _notice, _error, _readmeError, _readmeText, _readmeHtml, _logPath, _catalogPath;
     private ElementReference _logElement;
     private IJSObjectReference? _module;
-    private bool _hidden, _chinese, _reading, _confirming, _disposed, _scrollLog;
+    private bool _hidden, _chinese, _reading, _confirming, _disposed, _scrollLog, _reminderChecked;
     private long _nextLogRefresh;
     private bool Busy => _action is not null || _confirming;
+
+    private const string CatalogUrl = "https://github.com/hejiajun107/blazor-cncnet-client/blob/main/plugin-center/plugin-catalog.json";
+    private static readonly TimeSpan CatalogReminderInterval = TimeSpan.FromDays(7);
 
     protected override void OnInitialized()
     {
         _chinese = Translation.Current.StartsWith("zh", StringComparison.OrdinalIgnoreCase);
-        _hidden = Ui.HiddenMenus.Contains("plugincenter") || !Ui.IsMainMenuEntryVisible("plugincenter") ||
-            !Ui.IsMainMenuEntryEnabled("plugincenter");
+        // 入口已从主菜单移入「附加功能」窗口：只看 [UI] HiddenMenus 与附加窗口按钮的可见性，
+        // 不再依赖 MainMenu.ini 的 [btnplugincenter]（否则 MOD 隐藏旧按钮会连带禁用本页）
+        _hidden = Ui.HiddenMenus.Contains("plugincenter") || !Ui.IsExtrasControlVisible("btnExPluginCenter");
         if (_hidden) return;
         try
         {
-            (_, _entries) = Catalog.Load();
+            (_catalogPath, _entries) = Catalog.Load();
             RefreshStatuses();
         }
         catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or InvalidDataException or System.Text.Json.JsonException or ArgumentException)
@@ -185,10 +195,27 @@
 
     protected override async Task OnAfterRenderAsync(bool firstRender)
     {
+        if (firstRender && !_hidden) await ShowCatalogReminderAsync();
         if (!_scrollLog || _disposed) return;
         _scrollLog = false;
         _module ??= await JS.InvokeAsync<IJSObjectReference>("import", "./scripts/plugin-center.js");
         if (!_disposed) await _module.InvokeVoidAsync("scrollLog", _logElement);
+    }
+
+    private async Task ShowCatalogReminderAsync()
+    {
+        if (_reminderChecked || _catalogError is not null) return;
+        _reminderChecked = true;
+        if (State.LastCatalogReminder() is { } last && DateTimeOffset.UtcNow - last < CatalogReminderInterval) return;
+        State.RecordCatalogReminder();
+        string message = T(
+            $"插件中心的清单是离线维护的，客户端不会自动联网更新。\n\n如需获取最新插件，可到仓库下载 plugin-catalog.json，覆盖本地文件后重新打开插件中心。\n\n本地清单：{_catalogPath}",
+            $"The plugin catalog is maintained offline; the client never fetches it automatically.\n\nTo get the latest plugins, download plugin-catalog.json from the repository, replace the local file, then reopen the Plugin Center.\n\nLocal catalog: {_catalogPath}");
+        await Confirm.ShowAsync(T("插件清单提醒", "Plugin Catalog Reminder"), message,
+            MessageBoxButtons.Ok, MessageBoxKind.Info,
+            okText: T("我已知晓", "Got it"),
+            linkText: T("打开仓库中的清单文件", "Open the catalog file in the repository"),
+            linkUrl: CatalogUrl);
     }
 
     private async Task SelectAsync(PluginCenterEntry entry)
@@ -196,14 +223,6 @@
         _selected = entry;
         _notice = _error = _logPath = null;
         lock (_log) _log.Clear();
-        await ReadSelectedAsync();
-    }
-
-    private async Task SetLanguageAsync(bool chinese)
-    {
-        if (_chinese == chinese) return;
-        _chinese = chinese;
-        UpdateStatusLabels();
         await ReadSelectedAsync();
     }
 
@@ -253,7 +272,9 @@
         bool mayBuild = Definitions.Options.AllowBuild && entry.Build is not null;
         string action = entry.Release is not null
             ? T("先下载预编译包并安装。", "Download and install the prebuilt package first.")
-            : T("下载源码、在本机编译并安装。", "Download, build locally and install.");
+            : entry.Asset
+                ? T("下载插件文件并安装。", "Download the plugin files and install.")
+                : T("下载源码、在本机编译并安装。", "Download, build locally and install.");
         if (mayBuild && entry.Release is not null)
             action += "\n" + T("预编译包不可用时，会下载源码并在本机编译。", "If the prebuilt package is unavailable, download and build the source locally.");
         if (mayBuild)
@@ -363,6 +384,21 @@
                     !previous.Equals(release.Url, StringComparison.Ordinal)
                     ? T("有更新", "Update Available") : T("已启用", "Enabled")
                 : Installer.HasSource(entry) ? T("已下载", "Downloaded") : T("未安装", "Not Installed");
+        }
+    }
+
+    private bool SdkMissing => _error?.Contains(DotNetBuildService.SdkMissingMarker, StringComparison.Ordinal) == true;
+
+    private string SdkUrl
+    {
+        get
+        {
+            const string prefix = "https://dotnet.microsoft.com/download/dotnet/";
+            int start = _error?.IndexOf(prefix, StringComparison.Ordinal) ?? -1;
+            if (start < 0) return "https://dotnet.microsoft.com/download";
+            int end = start + prefix.Length;
+            while (end < _error!.Length && (char.IsDigit(_error[end]) || _error[end] == '.')) end++;
+            return _error[start..end].TrimEnd('.');
         }
     }
 

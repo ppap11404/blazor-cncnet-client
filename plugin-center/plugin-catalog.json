@@ -1,26 +1,93 @@
 {
   "$schema": "./plugin-catalog.schema.json",
   "schemaVersion": 1,
-  "updatedAt": "2026-12-10",
+  "updatedAt": "2026-12-13",
   "plugins": [
     {
-      "id": "hello-plugin",
-      "name": { "zh": "Hello 插件示例", "en": "Hello Plugin Sample" },
+      "id": "tips",
+      "name": { "zh": "主菜单小贴士", "en": "Main Menu Tips" },
       "summary": {
-        "zh": "客户端仓库自带的示例，演示插件页面、菜单入口和设置扩展。",
-        "en": "The client repository's sample plugin, demonstrating plugin pages, menu entries and settings."
+        "zh": "在主菜单右下角轮播小贴士，复用 MainMenu.ini 的提示文本，支持多语言与自定义样式。",
+        "en": "Rotating tips in the bottom-right corner of the main menu, reusing MainMenu.ini hints with multi-language support and custom styling."
       },
-      "repo": "https://github.com/hejiajun107/blazor-cncnet-client",
+      "repo": "https://github.com/BlazorCNCNetClientPlugins/blazor-cncnet-client-plugin-tips",
       "branch": "main",
-      "author": "Blazor CnCNet Client",
-      "tags": ["sample"],
+      "author": "BlazorCNCNetClientPlugins",
+      "tags": ["tips", "ui"],
       "minApiVersion": 1,
-      "readme": { "en": "samples/HelloPlugin/README.md" },
+      "readme": { "zh": "README.md", "en": "README.md" },
       "build": {
-        "project": "samples/HelloPlugin/HelloPlugin.csproj",
+        "project": "src/BlazorCncnetClientPluginTips/BlazorCncnetClientPluginTips.csproj",
         "configuration": "Release",
         "targetFramework": "net10.0",
-        "pluginId": "hello-plugin"
+        "pluginId": "tips",
+        "properties": { "CwClientAppDir": "{client}" }
+      }
+    },
+    {
+      "id": "video-bg",
+      "name": { "zh": "视频背景", "en": "Video Background" },
+      "summary": {
+        "zh": "给客户端加一层可配置的全屏动态视频背景：铺满、静音自动播放、循环，支持透明度、模糊、覆盖色与省电暂停。",
+        "en": "Adds a configurable full-screen video background: cover fit, muted autoplay, loop, with opacity, blur, overlay color and power-saving pause."
+      },
+      "repo": "https://github.com/BlazorCNCNetClientPlugins/blazor-cncnet-client-plugin-video-bg",
+      "branch": "main",
+      "author": "BlazorCNCNetClientPlugins",
+      "tags": ["background", "video", "ui"],
+      "minApiVersion": 1,
+      "readme": { "zh": "README.md", "en": "README.md" },
+      "asset": true
+    },
+    {
+      "id": "map-preview",
+      "name": { "zh": "地图预览", "en": "Map Preview" },
+      "summary": {
+        "zh": "在遭遇战、多人游戏与局域网里点击大地图预览弹出全屏浮层：滚轮缩放、拖动平移、双击复位，配色跟随当前主题。",
+        "en": "Click the large map preview in Skirmish, Multiplayer and LAN to open a full-screen viewer with wheel zoom, drag pan and double-click reset, themed to the active theme."
+      },
+      "repo": "https://github.com/BlazorCNCNetClientPlugins/blazor-cncnet-client-plugin-map-preview",
+      "branch": "main",
+      "author": "BlazorCNCNetClientPlugins",
+      "tags": ["map", "ui", "preview"],
+      "minApiVersion": 1,
+      "readme": { "zh": "README.md", "en": "README.md" },
+      "asset": true
+    },
+    {
+      "id": "sakura",
+      "name": { "zh": "樱花主题", "en": "Sakura Theme" },
+      "summary": {
+        "zh": "樱花主题：粉白与深色粉玻璃两套配色，圆润磨砂界面，背景持续飘落花瓣，点击还会散开。",
+        "en": "Sakura themes: pink-white and dark pink-glass variants with a rounded frosted UI, falling petals and click bursts."
+      },
+      "repo": "https://github.com/BlazorCNCNetClientPlugins/blazor-cncnet-client-plugin-sakura",
+      "branch": "main",
+      "author": "BlazorCNCNetClientPlugins",
+      "tags": ["theme", "ui", "sakura"],
+      "minApiVersion": 1,
+      "readme": { "zh": "README.md", "en": "README.md" },
+      "asset": true
+    },
+    {
+      "id": "vera20k-renderer",
+      "name": { "zh": "VERA20K 设置中心", "en": "VERA20K Renderer" },
+      "summary": {
+        "zh": "为启动 vera20k.exe 的客户端提供扩展设置中心：显示（Vulkan/DX12、分辨率、全屏、垂直同步）、音频、游戏速度/语言/难度、网络等。",
+        "en": "Extended settings center for clients launching vera20k.exe: display (Vulkan/DX12, resolution, fullscreen, VSync), audio, game speed/language/difficulty and network options."
+      },
+      "repo": "https://github.com/ppap11404/vera20k-cncnet-plugins",
+      "branch": "main",
+      "author": "ppap11404",
+      "tags": ["settings", "renderer", "vera20k"],
+      "minApiVersion": 1,
+      "readme": { "zh": "README.md", "en": "README.md" },
+      "build": {
+        "project": "plugins/Vera20k.Renderer/Vera20k.Renderer.csproj",
+        "configuration": "Release",
+        "targetFramework": "net10.0",
+        "pluginId": "vera20k-renderer",
+        "properties": { "CncNetClientDir": "{client}" }
       }
     }
   ]

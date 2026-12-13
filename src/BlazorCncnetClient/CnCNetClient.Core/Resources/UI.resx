@@ -1120,8 +1120,8 @@ They interfere with the game/mod and must be removed before the client can start
   <data name="Client:UI:Settings.MasterVolume" xml:space="preserve">
     <value>Master volume</value>
   </data>
-  <data name="Client:UI:Settings.ButtonHoverVolume" xml:space="preserve">
-    <value>Button hover volume</value>
+  <data name="Client:UI:Settings.ClientVolume" xml:space="preserve">
+    <value>Client volume</value>
   </data>
   <data name="Client:UI:Settings.ScoreVolume" xml:space="preserve">
     <value>Music volume</value>

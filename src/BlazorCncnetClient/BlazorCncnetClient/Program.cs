@@ -100,6 +100,9 @@ namespace BlazorCncnetClient
             string gameSettingsPath = SafePath.CombineFilePath(
                 ProgramConstants.GamePath, ClientConfiguration.Instance.SettingsIniName);
 
+            if (OreoTunnel.IsOreo(ClientConfiguration.Instance.LocalGame))
+                _ = Task.Run(() => OreoCacheCleanup.Run(AppContext.BaseDirectory));
+
             // 容错：新布局切换时若漏把 RA2MD.ini 搬进游戏目录，从安装根复制一份（保留原文件）。
             if (!string.Equals(ProgramConstants.GamePath, ProgramConstants.InstallPath, StringComparison.OrdinalIgnoreCase) &&
                 !File.Exists(gameSettingsPath))

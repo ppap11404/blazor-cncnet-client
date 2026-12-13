@@ -417,6 +417,9 @@ namespace BlazorCncnetClient.Infrastructure
             if (IsInGameRoom)
                 throw new InvalidOperationException(UiText.T("Room.AlreadyInRoom", "Already in a game room. Please leave the current room first."));
 
+            if (OreoTunnel.IsOreo(LocalGame?.InternalName) && !OreoTunnel.IsRoom(game.ChannelName))
+                throw new InvalidOperationException("请选择 Oreo 专用房间。");
+
             if (string.IsNullOrEmpty(game.ChannelName))
                 throw new InvalidOperationException(UiText.T("Room.MissingChannelInfo", "This room is missing channel information and cannot be joined."));
 
@@ -1276,6 +1279,8 @@ namespace BlazorCncnetClient.Infrastructure
                             "Tunnel server \"{0}\" has insufficient ports (need {1}, only {2} allocated). Please try again later."),
                             tunnel.Name, playerCount, playerPorts.Count));
 
+                if (OreoTunnel.IsOreo(LocalGame?.InternalName))
+                    OreoTunnel.ValidateIds(playerPorts.ToArray(), playerCount);
                 int index = 0;
                 foreach (var p in _players.Values)
                 {
@@ -1294,7 +1299,11 @@ namespace BlazorCncnetClient.Infrastructure
             StringBuilder sb = new StringBuilder("START ").Append(UniqueGameId);
             foreach (var p in _players.Values)
             {
-                sb.Append(';').Append(p.Name).Append(';').Append(address).Append(':').Append(p.Port);
+                sb.Append(';').Append(p.Name).Append(';').Append(address).Append(':');
+                // Oreo includes the actual UDP port so two tunnels on one IP remain distinct.
+                if (OreoTunnel.IsOreo(LocalGame?.InternalName) && playerCount > 1)
+                    sb.Append(TunnelPort).Append(':');
+                sb.Append(p.Port);
             }
             _gameChannel.SendCTCPMessage(sb.ToString(), QueuedMessageType.SYSTEM_MESSAGE, 10);
 
@@ -1953,9 +1962,30 @@ namespace BlazorCncnetClient.Infrastructure
                 return;
 
             // START 格式：{UniqueGameID};{Name};{ip}:{port};...（M3.11：多人局 ip 为隧道服务器地址）
-            string[] parts = args.Split(';', StringSplitOptions.RemoveEmptyEntries);
+            string[] parts = args.Split(';', OreoTunnel.IsOreo(LocalGame?.InternalName)
+                ? StringSplitOptions.None : StringSplitOptions.RemoveEmptyEntries);
             if (parts.Length < 1 || !int.TryParse(parts[0], out int gameId))
                 return;
+            if (OreoTunnel.IsOreo(LocalGame?.InternalName))
+            {
+                if (!OreoTunnel.TryReadStart(parts, _players.Keys, out var address, out var serverPort, out var ids))
+                {
+                    _gameChannel?.AddMessage(new ChatMessage("Oreo 开局信息与房间不一致，请重新准备。"));
+                    return;
+                }
+                var tunnel = _tunnelHandler.Tunnels.FirstOrDefault(t => t.Address == address && t.Port == serverPort);
+                if (tunnel is null)
+                {
+                    _gameChannel?.AddMessage(new ChatMessage("本地找不到房主选择的隧道，请刷新隧道列表后重试。"));
+                    return;
+                }
+                foreach (var pair in ids) _players[pair.Key].Port = pair.Value;
+                TunnelAddress = tunnel.Address;
+                TunnelPort = tunnel.Port;
+                UniqueGameId = gameId;
+                GameStartRequested?.Invoke();
+                return;
+            }
             UniqueGameId = gameId;
 
             string tunnelAddress = string.Empty;

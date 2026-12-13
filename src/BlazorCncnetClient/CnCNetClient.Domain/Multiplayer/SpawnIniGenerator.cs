@@ -138,6 +138,9 @@ public static class SpawnIniGenerator
 
         settings.SetIntValue("PlayerCount", players.Count);
         int myIndex = FindPlayerIndex(players, ProgramConstants.PLAYERNAME);
+        bool oreoOnline = players.Count > 1 && !string.IsNullOrEmpty(tunnelIp)
+            && OreoTunnel.IsOreo(ClientConfiguration.Instance.LocalGame);
+        if (oreoOnline) settings.SetIntValue("SourceIndex", myIndex);
         settings.SetIntValue("Side", houseInfos[myIndex].InternalSideIndex);
         settings.SetBooleanValue("IsSpectator", houseInfos[myIndex].IsSpectator);
         settings.SetIntValue("Color", houseInfos[myIndex].ColorIndex);
@@ -164,7 +167,7 @@ public static class SpawnIniGenerator
 
         // M3.11 隧道：多人对局写入 [Tunnel] 节（Ip = 隧道服务器地址，Port = 隧道监听端口）。
         // 各端用 [Settings] Port（隧道下发的本端端口）连入隧道，OtherN.Ip 保持 0.0.0.0。
-        if (!string.IsNullOrEmpty(tunnelIp) && tunnelPort > 0)
+        if (!oreoOnline && !string.IsNullOrEmpty(tunnelIp) && tunnelPort > 0)
         {
             spawnIni.SetStringValue("Tunnel", "Ip", tunnelIp);
             spawnIni.SetIntValue("Tunnel", "Port", tunnelPort);
@@ -219,6 +222,7 @@ public static class SpawnIniGenerator
                 continue;
 
             string sectionName = "Other" + otherId;
+            if (oreoOnline) spawnIni.SetIntValue(sectionName, "SourceIndex", pId);
             spawnIni.SetStringValue(sectionName, "Name", p.Name);
             spawnIni.SetIntValue(sectionName, "Side", houseInfos[pId].InternalSideIndex);
             spawnIni.SetBooleanValue(sectionName, "IsSpectator", houseInfos[pId].IsSpectator);
@@ -233,6 +237,10 @@ public static class SpawnIniGenerator
         List<int> multiCmbIndexes = Enumerable.Range(0, players.Count)
             .OrderBy(i => houseInfos[i].ColorIndex)
             .ToList();
+
+        // Oreo reads Multi1 as the local human, then Other1..N, irrespective of colour.
+        if (oreoOnline)
+            multiCmbIndexes = Enumerable.Range(0, players.Count).OrderBy(i => i == myIndex ? 0 : 1).ToList();
 
         // 出生点：Multi{i+1} = startingWaypoint；-1 表示交给游戏随机（G3：不写 SpawnLocations）
         for (int pId = 0; pId < players.Count; pId++)

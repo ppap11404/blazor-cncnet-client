@@ -4,6 +4,7 @@ using System.Linq;
 using System.Threading;
 using CnCNetClient.Core;
 using CnCNetClient.Core.Enums;
+using CnCNetClient.Domain.Multiplayer;
 using CnCNetClient.Domain.Multiplayer.CnCNet;
 using CnCNetClient.Integration.Threading;
 using CnCNetClient.Integration.XnaCompat;
@@ -241,6 +242,9 @@ namespace BlazorCncnetClient.Infrastructure
         {
             if (!game.Supported || string.IsNullOrEmpty(game.ChatChannel))
                 return false;
+
+            if (OreoTunnel.IsOreo(LocalGame?.InternalName))
+                return OreoTunnel.IsOreo(game.InternalName) || game.AlwaysEnabled;
 
             if (game.AlwaysEnabled || LocalGame is null)
                 return true;
@@ -870,6 +874,8 @@ namespace BlazorCncnetClient.Infrastructure
                 string gameVersion = split[1];
                 int maxPlayers = int.TryParse(split[2], out var mp) ? mp : 0;
                 string roomChannel = split[3];
+                if (OreoTunnel.IsOreo(LocalGame?.InternalName) && !OreoTunnel.IsRoom(roomChannel))
+                    return;
                 string roomName = split[4];
                 string flags = split[5];
                 bool locked = flags.Length > 0 && flags[0] == '1';

@@ -30,6 +30,7 @@ public sealed class GameLaunchService : IDisposable
 
     /// <summary>一次对局是否正在启动/运行（用于过滤游戏进程退出时的重复/无关回调）。</summary>
     private bool _launchInProgress;
+    private OreoTunnel? _tunnel;
 
     public GameLaunchService(
         IInfiniFrameWindow window,
@@ -57,6 +58,7 @@ public sealed class GameLaunchService : IDisposable
     /// <summary>房主/加入者收到 START 后触发：生成配置 → 加载页 → 启动游戏。</summary>
     private void OnGameStartRequested()
     {
+        if (_launchInProgress) return;
         var players = _room.GetPlayerInfos();
         var gameModeMap = _room.SelectedMap;
         if (gameModeMap is null)
@@ -69,9 +71,25 @@ public sealed class GameLaunchService : IDisposable
             //    gameOptions 写入 [Settings] 并应用自定义地图代码，随 GO 广播与房主一致）
             // 房间内保留“随机”选项（SideId/ColorId 的上游索引语义），开局时按共享随机种子
             // 在各客户端本地解析为具体阵营/颜色（对齐上游 GameLobbyBase.Randomize）
+            bool oreo = OreoTunnel.IsOreo(ClientConfiguration.Instance.LocalGame) && players.Count > 1;
+            if (oreo)
+                players = OreoTunnel.Ordered(players, _room.HostName);
             var roster = MultiplayerOptionResolver.Resolve(
                 players, _room.AIPlayers, _room.SideCount, _room.RandomSeed, gameModeMap);
 
+            if (oreo)
+            {
+                int local = roster.Players.FindIndex(p => p.Name == ProgramConstants.PLAYERNAME);
+                if (local < 0 || (local == 0) != _room.IsHost)
+                    throw new InvalidOperationException("本地身份与 Oreo 房间成员不一致。");
+                _tunnel = new OreoTunnel(_room.TunnelAddress, _room.TunnelPort,
+                    roster.Players.Select(p => p.Port).ToArray(), local);
+                foreach (var p in roster.Players)
+                {
+                    p.IPAddress = "127.0.0.1";
+                    p.Port = p.Name == ProgramConstants.PLAYERNAME ? _tunnel.GamePort : _tunnel.PeerPort(p.Port);
+                }
+            }
             SpawnIniGenerator.WriteSpawnIni(
                 roster.Players, gameModeMap, _room.RandomSeed, _room.SideCount,
                 _room.UniqueGameId, _room.IsHost,
@@ -91,11 +109,18 @@ public sealed class GameLaunchService : IDisposable
         }
         catch (Exception ex)
         {
+            CloseTunnel();
             _launchInProgress = false;
             _nav.NavigateTo("/online/game");
             _ = _messageBox.ShowAsync(UiText.T("Launch.ConfigErrorTitle", "Failed to generate game configuration"), ex.Message,
                 MessageBoxButtons.Ok, MessageBoxKind.Error);
         }
+    }
+
+    private void CloseTunnel()
+    {
+        _tunnel?.Dispose();
+        _tunnel = null;
     }
 
     private void OnGameProcessStarted()
@@ -114,6 +139,7 @@ public sealed class GameLaunchService : IDisposable
                 return;
             _launchInProgress = false;
 
+            CloseTunnel();
             // 对局结束后按数量/容量上限清理旧回放。
             ReplayManager.Prune();
 
@@ -132,6 +158,7 @@ public sealed class GameLaunchService : IDisposable
         {
             _launchInProgress = false;
 
+            CloseTunnel();
             if (UserINISettings.Instance.MinimizeWindowsOnGameStart.Value)
                 _window.Features.State.SetMinimized(false);
 
@@ -142,6 +169,7 @@ public sealed class GameLaunchService : IDisposable
 
     public void Dispose()
     {
+        CloseTunnel();
         _room.GameStartRequested -= OnGameStartRequested;
         _launcher.GameProcessStarted -= OnGameProcessStarted;
         _launcher.GameProcessExited -= OnGameProcessExited;

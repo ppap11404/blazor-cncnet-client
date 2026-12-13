@@ -718,7 +718,7 @@
         Double("soundVolume", v => SettingsSvc.Ini.SoundVolume.Value = v);
         Double("scoreVolume", v => SettingsSvc.Ini.ScoreVolume.Value = v);
         Double("voiceVolume", v => SettingsSvc.Ini.VoiceVolume.Value = v);
-        Int("buttonHoverVolume", v => SettingsSvc.Ini.ButtonHoverVolume.Value = v);
+        Int("clientVolume", v => SettingsSvc.Ini.ClientVolume.Value = Math.Clamp(v, 0, 100) / 100.0);
         Bool("playMainMenuMusic", v => SettingsSvc.Ini.PlayMainMenuMusic.Value = v);
         Bool("stopMusicOnMenu", v => SettingsSvc.Ini.StopMusicOnMenu.Value = v);
         Bool("messageSound", v => SettingsSvc.Ini.MessageSound.Value = v);
@@ -777,8 +777,8 @@
         try
         {
             SettingsSvc.Save();
-            if (_draft.ContainsKey("buttonHoverVolume"))
-                await UiSound.ApplyButtonHoverVolumeAsync();
+            if (_draft.ContainsKey("clientVolume"))
+                await UiSound.ApplyClientVolumeAsync();
 
             // 已连接时即时应用「跟随的游戏」变化（原版 Instance_SettingsSaved），无需重连。
             LobbySvc.ApplyFollowedGames();
@@ -1002,17 +1002,19 @@
             </div>
         </div>
         <PluginSlot Key="settings.option.voiceVolume" />
-        <div class="set-row" data-setting="Audio:ButtonHoverVolume">
+        var clientPercent = GetInt("clientVolume", (int)Math.Round(Math.Clamp(SettingsSvc.Ini.ClientVolume.Value, 0.0, 1.0) * 100));
+        <div class="set-row" data-setting="Audio:ClientVolume">
             <div class="set-info">
-                <label class="set-name" for="button-hover-volume">@Ui("Settings.ButtonHoverVolume", "Button hover volume")</label>
+                <label class="set-name" for="client-volume">@Ui("Settings.ClientVolume", "Client volume")</label>
             </div>
             <div class="set-ctl">
-                <input id="button-hover-volume" class="set-range" type="range" min="0" max="100" step="1"
-                       value="@GetInt("buttonHoverVolume", SettingsSvc.Ini.ButtonHoverVolume.Value)"
-                       @oninput="@(e => SetDraftInt("buttonHoverVolume", e))" />
-                <span class="set-val">@GetInt("buttonHoverVolume", SettingsSvc.Ini.ButtonHoverVolume.Value)%</span>
+                <input id="client-volume" class="set-range" type="range" min="0" max="100" step="1"
+                       value="@clientPercent"
+                       @oninput="@(e => SetDraftInt("clientVolume", e))" />
+                <span class="set-val">@clientPercent%</span>
             </div>
         </div>
+        @* Preserve the existing extension point for audio settings plugins. *@
         <PluginSlot Key="settings.option.buttonHoverVolume" />
         <div class="set-row" data-setting="Audio:PlayMainMenuMusic">
             <div class="set-info"><span class="set-name">@Ui("Settings.MainMenuMusic", "Main menu music")</span></div>

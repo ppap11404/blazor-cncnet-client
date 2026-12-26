@@ -110,6 +110,58 @@ namespace CnCNetClient.Domain.Multiplayer.CnCNet
         }
 
         /// <summary>
+        /// 解析隧道服务返回的编号列表（形如 <c>[10639,-896,-28115]</c>）。
+        /// </summary>
+        /// <remarks>
+        /// <para>隧道服务按有符号 16 位序列化编号：<c>-896</c> 与 <c>64640</c> 是同一个编号。
+        /// 这里只把 <c>-32768..-1</c> 还原为 <c>32768..65535</c>，其余取值按原样使用。</para>
+        /// <para>越界（&lt; -32768 或 &gt; 65535）、零、重复、无法解析的条目一律丢弃：
+        /// 零端口无法绑定，重复编号会让两名玩家抢同一隧道端口。</para>
+        /// </remarks>
+        public static List<int> ParsePlayerPorts(string data)
+        {
+            var playerPorts = new List<int>();
+            var allocated = new HashSet<int>();
+            if (string.IsNullOrWhiteSpace(data))
+                return playerPorts;
+
+            foreach (string entry in data.Replace("[", string.Empty).Replace("]", string.Empty).Split(','))
+            {
+                if (!int.TryParse(entry.Trim(), NumberStyles.Integer, CultureInfo.InvariantCulture, out int raw))
+                {
+                    Logger.Log($"Ignored malformed port entry \"{entry}\"");
+                    continue;
+                }
+
+                if (raw < short.MinValue || raw > ushort.MaxValue)
+                {
+                    Logger.Log($"Ignored out-of-range port id {raw}");
+                    continue;
+                }
+
+                int port = raw < 0 ? raw + (ushort.MaxValue + 1) : raw;
+
+                if (port <= 0)
+                {
+                    Logger.Log($"Ignored invalid port {port} (raw {raw})");
+                    continue;
+                }
+
+                if (!allocated.Add(port))
+                {
+                    Logger.Log($"Ignored duplicate port {port}");
+                    continue;
+                }
+
+                playerPorts.Add(port);
+                if (raw != port)
+                    Logger.Log($"Normalized port id {raw} to {port}");
+            }
+
+            return playerPorts;
+        }
+
+        /// <summary>
         /// Gets a list of player ports to use from a specific V2 tunnel server.
         /// </summary>
         /// <returns>A list of player ports to use.</returns>
@@ -125,17 +177,9 @@ namespace CnCNetClient.Domain.Multiplayer.CnCNet
 
                 string data = new TimedHttpClient(REQUEST_TIMEOUT).GetString(addressString);
 
-                data = data.Replace("[", String.Empty);
-                data = data.Replace("]", String.Empty);
-
-                string[] portIDs = data.Split(',');
-                List<int> playerPorts = new List<int>();
-
-                foreach (string _port in portIDs)
-                {
-                    playerPorts.Add(Convert.ToInt32(_port));
-                    Logger.Log($"Added port {_port}");
-                }
+                List<int> playerPorts = ParsePlayerPorts(data);
+                foreach (int port in playerPorts)
+                    Logger.Log($"Added port {port}");
 
                 return playerPorts;
             }

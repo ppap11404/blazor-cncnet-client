@@ -1,10 +1,13 @@
 using System;
 using System.Buffers.Binary;
 using System.Collections.Generic;
+using System.Collections.Immutable;
 using System.Linq;
 using System.Text;
 using System.Threading;
+using BlazorCncnetClient.Infrastructure.Online;
 using BlazorCncnetClient.Infrastructure.Options;
+using CnCNetClient.Contracts;
 using CnCNetClient.Core;
 using CnCNetClient.Domain.Multiplayer;
 using CnCNetClient.Domain.Multiplayer.CnCNet;
@@ -80,6 +83,15 @@ namespace BlazorCncnetClient.Infrastructure
         private readonly CnCNetUserData _userData;
         private readonly Random _random = new();
 
+        /// <summary>在线开局适配器的会话宿主机（无适配器时不接管任何流程）。</summary>
+        private readonly OnlineRoomSessionHost _online;
+
+        /// <summary>在线开局的「准备 / 提交」两步实现（GameLaunchService 构造时登记）。</summary>
+        private IOnlineRoomLauncher? _onlineLauncher;
+
+        /// <summary>房间状态版本号：每次 NotifyChanged 递增，供适配器判断快照与异步回调是否过期。</summary>
+        private long _revision;
+
         private Channel? _gameChannel;
         private Timer? _broadcastTimer;
         private bool _wired;
@@ -92,6 +104,11 @@ namespace BlazorCncnetClient.Infrastructure
         private bool _hostInactivityEnabled;
 
         private readonly Dictionary<string, RoomPlayerState> _players = new(StringComparer.OrdinalIgnoreCase);
+
+        /// <summary>
+        /// 玩家加入顺序（对齐原版 <c>Players</c> 的 List 语义）：有人离开后其余玩家槽位不重排。
+        /// </summary>
+        private readonly List<string> _playerOrder = new();
 
         /// <summary>房主添加的 AI 玩家（原版 AIPlayers；随 PO 广播同步给加入者，无需占用 IRC 频道成员）。</summary>
         private readonly List<PlayerInfo> _aiPlayers = new();
@@ -131,7 +148,38 @@ namespace BlazorCncnetClient.Infrastructure
         public GameModeMap? SelectedMap { get; private set; }
         public string HostName { get; private set; } = string.Empty;
         public Channel? GameChannel => _gameChannel;
-        public IReadOnlyCollection<RoomPlayerState> Players => _players.Values;
+        /// <summary>
+        /// 玩家列表：房主恒为第 1 行，其余按加入先后（同原版 <c>Players</c> 的 List 语义——
+        /// 原版房主的列表首项恒为自己，PO 广播也按该顺序下发；有人离开后其余槽位不重排）。
+        /// 这里显式稳定排序，避免依赖 IRC 频道 NAMES 的返回顺序导致加入者把自己排在房主前面。
+        /// </summary>
+        public IReadOnlyCollection<RoomPlayerState> Players =>
+            _playerOrder
+                .OrderBy(name => string.Equals(name, HostName, StringComparison.OrdinalIgnoreCase) ? 0 : 1)
+                .Select(name => _players[name])
+                .ToArray();
+
+        /// <summary>写入/更新玩家并按加入顺序登记（顺序驱动 UI 槽位，必须与 <see cref="_players"/> 同步维护）。</summary>
+        private void SetPlayer(string name, RoomPlayerState state)
+        {
+            if (!_players.ContainsKey(name))
+                _playerOrder.Add(name);
+            _players[name] = state;
+        }
+
+        /// <summary>移除玩家并同步顺序表。</summary>
+        private void RemovePlayerTracked(string name)
+        {
+            if (_players.Remove(name))
+                _playerOrder.RemoveAll(n => string.Equals(n, name, StringComparison.OrdinalIgnoreCase));
+        }
+
+        /// <summary>清空玩家表与顺序表。</summary>
+        private void ClearPlayers()
+        {
+            _players.Clear();
+            _playerOrder.Clear();
+        }
 
         /// <summary>房主添加的 AI 玩家（加入者经 PO 消息同步，Ready 恒 true，不参与就绪判定）。</summary>
         public IReadOnlyList<PlayerInfo> AIPlayers => _aiPlayers;
@@ -336,7 +384,8 @@ namespace BlazorCncnetClient.Infrastructure
             MapLoader mapLoader,
             IDispatcher dispatcher,
             TunnelHandler tunnelHandler,
-            CnCNetUserData userData)
+            CnCNetUserData userData,
+            OnlineGameAdapterRegistry onlineAdapters)
         {
             _manager = manager;
             _gameCollection = gameCollection;
@@ -344,6 +393,7 @@ namespace BlazorCncnetClient.Infrastructure
             _dispatcher = dispatcher;
             _tunnelHandler = tunnelHandler;
             _userData = userData;
+            _online = new OnlineRoomSessionHost(this, onlineAdapters, dispatcher);
             LocalGame = _gameCollection.GameList.Find(g =>
                 string.Equals(g.InternalName, ClientConfiguration.Instance.LocalGame, StringComparison.InvariantCultureIgnoreCase));
 
@@ -387,7 +437,7 @@ namespace BlazorCncnetClient.Infrastructure
             Locked = false;
             SelectedMap = null;
             RandomSeed = _random.Next(); // 本局随机种子：建房时生成一次，GO 广播沿用（避免选项变更导致种子漂移）
-            _players.Clear();
+            ClearPlayers();
             _aiPlayers.Clear();
             ResetMapSharingState();
             TunnelAddress = string.Empty;
@@ -397,6 +447,7 @@ namespace BlazorCncnetClient.Infrastructure
             _gameChannel = channel;
             WireChannel(channel);
             channel.Join();
+            _online.EnterRoom();
 
             // M3.11：隧道列表已就绪则建房时立即选优并广播（房间列表显示真实隧道）；
             // 列表未就绪时由 OnTunnelsRefreshed 在下次刷新兜底（此前仍为 [DYN]）。
@@ -426,6 +477,11 @@ namespace BlazorCncnetClient.Infrastructure
             if (game.IsFull)
                 throw new InvalidOperationException(UiText.T("Room.RoomFull", "This room is full and cannot be joined."));
 
+            // 在线开局适配器可拒绝特定房间（如专用大厅只接受自身频道格式）
+            if (LocalGame is not null &&
+                !_online.AcceptRoom(game.ChannelName))
+                throw new InvalidOperationException(UiText.T("Room.AdapterRejectsRoom", "The current online game adapter does not accept this room."));
+
             string joinPassword;
             if (game.Passworded)
             {
@@ -452,7 +508,7 @@ namespace BlazorCncnetClient.Infrastructure
             SkillLevel = 0;
             Locked = game.Locked;
             SelectedMap = null;
-            _players.Clear();
+            ClearPlayers();
             _aiPlayers.Clear();
             ResetMapSharingState();
             TunnelAddress = string.Empty;
@@ -462,6 +518,7 @@ namespace BlazorCncnetClient.Infrastructure
             _gameChannel = channel;
             WireChannel(channel);
             channel.Join();
+            _online.EnterRoom();
 
             _manager.MainChannel.AddMessage(new ChatMessage(ColorConstants.Cyan,
                 string.Format(UiText.T("Room.JoiningRoom", "Joining room \"{0}\"..."), game.RoomName)));
@@ -490,6 +547,7 @@ namespace BlazorCncnetClient.Infrastructure
         {
             if (_gameChannel is null)
                 return;
+            _online.LeaveRoom();
             StopBroadcastTimer();
             StopHostInactiveCheck();
             _manager.LeaveFromChannel(_gameChannel);
@@ -505,7 +563,7 @@ namespace BlazorCncnetClient.Infrastructure
             SelectedMap = null;
             HostName = string.Empty;
             _password = string.Empty;
-            _players.Clear();
+            ClearPlayers();
             _aiPlayers.Clear();
             ResetMapSharingState();
             TunnelAddress = string.Empty;
@@ -1262,6 +1320,10 @@ namespace BlazorCncnetClient.Infrastructure
             if (Locked && _players.Values.Count(p => !p.Ready && !IsSpectatorSide(p.Side, SideCount)) > 0)
                 throw new InvalidOperationException(UiText.T("Room.PlayersNotReady", "Some players are not ready yet."));
 
+            // 在线开局适配器：通用校验通过后交由适配器会话开局（申请编号 / 准备 / 提交都在会话内完成）
+            if (_online.TryBeginHostStart())
+                return;
+
             int playerCount = _players.Count;
 
             // 多人对局：选定隧道服务器并请求各玩家端口（迁移自原版 HostLaunchGame / HostStartGame）。
@@ -1282,7 +1344,7 @@ namespace BlazorCncnetClient.Infrastructure
                 if (OreoTunnel.IsOreo(LocalGame?.InternalName))
                     OreoTunnel.ValidateIds(playerPorts.ToArray(), playerCount);
                 int index = 0;
-                foreach (var p in _players.Values)
+                foreach (var p in Players)
                 {
                     p.Port = playerPorts[index];
                     index++;
@@ -1297,7 +1359,7 @@ namespace BlazorCncnetClient.Infrastructure
             UniqueGameId = _random.Next();
             string address = playerCount > 1 ? TunnelAddress : "0.0.0.0";
             StringBuilder sb = new StringBuilder("START ").Append(UniqueGameId);
-            foreach (var p in _players.Values)
+            foreach (var p in Players)
             {
                 sb.Append(';').Append(p.Name).Append(';').Append(address).Append(':');
                 // Oreo includes the actual UDP port so two tunnels on one IP remain distinct.
@@ -1531,7 +1593,7 @@ namespace BlazorCncnetClient.Infrastructure
             // 下拉框选中索引追加在末尾（2-4：GO 协议扩展；与 HandleGameOptions 对称解析）
             foreach (GameSessionDropDownOption dd in GameOptions.OfType<GameSessionDropDownOption>())
                 sb.Append(';').Append(dd.SelectedIndex);
-            _gameChannel.SendCTCPMessage(sb.ToString(), QueuedMessageType.GAME_SETTINGS_MESSAGE, 11);
+            _gameChannel.SendCTCPMessage(sb.ToString(), QueuedMessageType.GAME_OPTIONS_MESSAGE, 11);
         }
 
         /// <summary>广播 PO 消息：全部玩家（人类 + AI）的队伍/出生点/颜色/阵营/就绪
@@ -1541,7 +1603,7 @@ namespace BlazorCncnetClient.Infrastructure
             if (!IsHost || _gameChannel is null)
                 return;
             StringBuilder sb = new StringBuilder("PO ");
-            foreach (var p in _players.Values)
+            foreach (var p in Players)
             {
                 sb.Append(p.Name).Append(';');
                 byte[] packed = { (byte)p.Team, (byte)p.Start, (byte)p.Color, (byte)p.Side };
@@ -1568,8 +1630,8 @@ namespace BlazorCncnetClient.Infrastructure
             _wired = true;
             channel.UserAdded += OnChannelUserAdded;
             channel.UserLeft += OnChannelUserLeft;
-            channel.UserKicked += OnChannelUserLeft;
-            channel.UserQuitIRC += OnChannelUserLeft;
+            channel.UserKicked += OnChannelUserKicked;
+            channel.UserQuitIRC += OnChannelUserQuitIRC;
             channel.UserListReceived += OnChannelUserListReceived;
             channel.MessageAdded += OnChannelMessageAdded;
             channel.CTCPReceived += OnChannelCTCPReceived;
@@ -1586,8 +1648,8 @@ namespace BlazorCncnetClient.Infrastructure
             _wired = false;
             channel.UserAdded -= OnChannelUserAdded;
             channel.UserLeft -= OnChannelUserLeft;
-            channel.UserKicked -= OnChannelUserLeft;
-            channel.UserQuitIRC -= OnChannelUserLeft;
+            channel.UserKicked -= OnChannelUserKicked;
+            channel.UserQuitIRC -= OnChannelUserQuitIRC;
             channel.UserListReceived -= OnChannelUserListReceived;
             channel.MessageAdded -= OnChannelMessageAdded;
             channel.CTCPReceived -= OnChannelCTCPReceived;
@@ -1604,7 +1666,7 @@ namespace BlazorCncnetClient.Infrastructure
             _gameChannel.Users.DoForAllUsers(u =>
             {
                 if (!_players.ContainsKey(u.IRCUser.Name))
-                    _players[u.IRCUser.Name] = new RoomPlayerState { Name = u.IRCUser.Name };
+                    SetPlayer(u.IRCUser.Name, new RoomPlayerState { Name = u.IRCUser.Name });
             });
             NotifyChanged();
         }
@@ -1617,7 +1679,7 @@ namespace BlazorCncnetClient.Infrastructure
                 if (IsJoined)
                     return;
                 IsJoined = true;
-                _players[name] = new RoomPlayerState { Name = name, IsHost = IsHost };
+                SetPlayer(name, new RoomPlayerState { Name = name, IsHost = IsHost });
                 if (IsHost)
                 {
                     // 房主默认就绪；设置频道模式 +klnNs 与协议版本 TOPIC，启动周期广播
@@ -1640,7 +1702,7 @@ namespace BlazorCncnetClient.Infrastructure
             else
             {
                 if (!_players.ContainsKey(name))
-                    _players[name] = new RoomPlayerState { Name = name };
+                    SetPlayer(name, new RoomPlayerState { Name = name });
 
                 // 总槽位超限时移除末尾 AI（原版 Channel_UserAdded 语义：AI 槽位让位给真人）
                 if (TotalSlots > MaxTotalSlots && _aiPlayers.Count > 0)
@@ -1662,19 +1724,72 @@ namespace BlazorCncnetClient.Infrastructure
             NotifyChanged();
         }
 
-        private void OnChannelUserLeft(object? sender, UserNameEventArgs e)
+        /// <summary>玩家主动退房（PART）。</summary>
+        private void OnChannelUserLeft(object? sender, UserNameEventArgs e) => HandlePlayerGone(e.UserName, kicked: false);
+
+        /// <summary>玩家断开 CnCNet（QUIT），按退房处理。</summary>
+        private void OnChannelUserQuitIRC(object? sender, UserNameEventArgs e) => HandlePlayerGone(e.UserName, kicked: false);
+
+        /// <summary>玩家被踢（KICK）：自己被踢要提示并退出，踢别人要清空就绪状态。</summary>
+        private void OnChannelUserKicked(object? sender, UserNameEventArgs e) => HandlePlayerGone(e.UserName, kicked: true);
+
+        /// <summary>
+        /// 玩家离开房间的统一处理（对齐原版 <c>CnCNetGameLobby.Channel_UserLeft / Channel_UserQuitIRC / Channel_UserKicked</c>）：
+        /// 房主离开时提示并自动退回大厅；自己被踢时提示并退出房间。
+        /// </summary>
+        private void HandlePlayerGone(string userName, bool kicked)
         {
-            _players.Remove(e.UserName);
+            bool isSelf = string.Equals(userName, ProgramConstants.PLAYERNAME, StringComparison.OrdinalIgnoreCase);
+
+            if (kicked && isSelf)
+            {
+                _manager.MainChannel.AddMessage(new ChatMessage(ColorConstants.Red,
+                    UiText.T("Room.YouWereKicked", "You were kicked from the game!")));
+                LeaveGame();
+                return;
+            }
+
+            bool hostLeft = !string.IsNullOrEmpty(HostName)
+                && string.Equals(userName, HostName, StringComparison.OrdinalIgnoreCase);
+
+            RemovePlayerTracked(userName);
+
             // 原版 CnCNetGameLobby：其他玩家离开房间时播放 leavegame
-            if (!string.Equals(e.UserName, ProgramConstants.PLAYERNAME, StringComparison.OrdinalIgnoreCase))
+            if (!isSelf)
                 UiSoundRequested?.Invoke(UiSoundService.LeaveGame);
+
+            // 原版 Channel_UserKicked：踢人后清空其他人的就绪状态
+            if (kicked)
+                ClearReadyStatuses();
+
             if (IsHost && IsJoined && Locked)
             {
                 // 有人离开后自动解锁（原版 RemovePlayer 语义）
                 Locked = false;
                 BroadcastGame();
             }
+
+            if (hostLeft)
+            {
+                _manager.MainChannel.AddMessage(new ChatMessage(ColorConstants.Red,
+                    UiText.T("Room.HostAbandoned", "The game host abandoned the game.")));
+                LeaveGame();
+                return;
+            }
+
             NotifyChanged();
+        }
+
+        /// <summary>清空就绪状态（原版 GameLobbyBase.ClearReadyStatuses：房主保持就绪，其余人需重新准备）。</summary>
+        private void ClearReadyStatuses()
+        {
+            foreach (var player in _players.Values)
+            {
+                if (player.IsHost)
+                    continue;
+
+                player.Ready = false;
+            }
         }
 
         private void OnChannelMessageAdded(object? sender, IRCMessageEventArgs e)
@@ -1721,6 +1836,10 @@ namespace BlazorCncnetClient.Infrastructure
             var spaceIndex = message.IndexOf(' ');
             string command = spaceIndex > 0 ? message.Substring(0, spaceIndex) : message;
             string args = spaceIndex > 0 ? message.Substring(spaceIndex + 1) : string.Empty;
+
+            // 在线开局适配器声明的命令由会话独占处理（含 START），不再进入内置解析
+            if (_online.TryDispatchCommand(e.UserName, command, args))
+                return;
 
             switch (command)
             {
@@ -1793,7 +1912,7 @@ namespace BlazorCncnetClient.Infrastructure
             if (IsHost || sender != HostName)
                 return;
 
-            _players.Clear();
+            ClearPlayers();
             _aiPlayers.Clear();
             string[] parts = args.Split(';', StringSplitOptions.RemoveEmptyEntries);
             Span<byte> bytes = stackalloc byte[4];
@@ -1844,14 +1963,14 @@ namespace BlazorCncnetClient.Infrastructure
                     Side = Math.Clamp((int)bytes[3], 0, SpectatorSideIndex),
                     Ready = ready > 0
                 };
-                _players[name] = state;
+                SetPlayer(name, state);
                 i += 3;
             }
 
             // 保证自己始终在列表里
             if (!_players.ContainsKey(ProgramConstants.PLAYERNAME))
             {
-                _players[ProgramConstants.PLAYERNAME] = new RoomPlayerState { Name = ProgramConstants.PLAYERNAME };
+                SetPlayer(ProgramConstants.PLAYERNAME, new RoomPlayerState { Name = ProgramConstants.PLAYERNAME });
                 ChangeOwnOptions(0, 0, 0, 0);
             }
             NotifyChanged();
@@ -2099,10 +2218,213 @@ namespace BlazorCncnetClient.Infrastructure
             _broadcastTimer = null;
         }
 
-        private void NotifyChanged() => Changed?.Invoke();
+        // ── 在线开局适配器支撑（供 OnlineRoomSessionHost / GameLaunchService 调用） ──
+
+        /// <summary>本机游戏标识（适配器按它匹配 <c>LocalGame</c>）。</summary>
+        internal string OnlineLocalGameId => LocalGame?.InternalName ?? ClientConfiguration.Instance.LocalGame;
+
+        /// <summary>房间状态版本号（快照与异步回调的过期判定依据）。</summary>
+        internal long OnlineRevision => _revision;
+
+        /// <summary>本机是否为房主。</summary>
+        internal bool OnlineIsHost => IsHost;
+
+        /// <summary>是否有进行中的在线开局尝试（UI 据此禁用「开始」按钮）。</summary>
+        public bool IsOnlineLaunchBusy => _online.IsBusy;
+
+        /// <summary>当前房间是否由在线开局适配器接管。</summary>
+        public bool IsOnlineAdapterActive => _online.HasSession;
+
+        /// <summary>登记在线开局的「准备 / 提交」实现（由 <see cref="GameLaunchService"/> 构造时调用）。</summary>
+        internal void AttachOnlineLauncher(IOnlineRoomLauncher launcher) => _onlineLauncher = launcher;
+
+        /// <summary>房主生成并记录本局编号（写入 spawn.ini 的 GameID）。</summary>
+        internal int BeginOnlineGameId()
+        {
+            UniqueGameId = _random.Next();
+            return UniqueGameId;
+        }
+
+        /// <summary>加入者采纳房主在开局命令中给出的本局编号。</summary>
+        internal void UseOnlineGameId(int gameId) => UniqueGameId = gameId;
+
+        /// <summary>向本房间发送一条原始房间命令（不经聊天格式，由适配器决定语义）。</summary>
+        internal void SendOnlineCommand(string command, string arguments)
+        {
+            if (_gameChannel is null || string.IsNullOrEmpty(command))
+                return;
+            string payload = string.IsNullOrEmpty(arguments) ? command : command + " " + arguments;
+            _gameChannel.SendCTCPMessage(payload, QueuedMessageType.SYSTEM_MESSAGE, 10);
+        }
+
+        /// <summary>把适配器的提示展示到房间（Info → 系统消息，Warning/Error → 警告色）。</summary>
+        internal void ShowOnlineNotice(RoomNotice notice)
+        {
+            if (notice is null || string.IsNullOrWhiteSpace(notice.Message))
+                return;
+            if (notice.Level == RoomNoticeLevel.Info)
+                AddRoomMessage(notice.Message);
+            else
+                AddRoomWarning(notice.Message);
+        }
+
+        /// <summary>
+        /// 房主申请隧道编号并绑定到玩家（按姓名返回编号）。
+        /// 编号由 <c>CnCNetTunnel.GetPlayerPortInfo</c> 统一规范化为 0..65535 的合法端口（丢弃非法/重复项）。
+        /// </summary>
+        internal ImmutableArray<RelaySlot> AllocateOnlineRelaySlots()
+        {
+            if (!IsHost || _gameChannel is null || !IsJoined)
+                throw new InvalidOperationException("只有房间内的房主可以申请隧道编号。");
+
+            EnsureTunnelSelected();
+            var tunnel = _tunnelHandler.CurrentTunnel
+                ?? throw new InvalidOperationException(UiText.T("Room.TunnelUnavailableRetry",
+                    "Unable to select a tunnel server (the list has not loaded yet). Please try again later."));
+
+            int playerCount = _players.Count;
+            List<int> ports = tunnel.GetPlayerPortInfo(playerCount);
+            if (ports.Count < playerCount)
+                throw new InvalidOperationException(
+                    string.Format(UiText.T("Room.TunnelPortsInsufficient",
+                        "Tunnel server \"{0}\" has insufficient ports (need {1}, only {2} allocated). Please try again later."),
+                        tunnel.Name, playerCount, ports.Count));
+
+            var slots = ImmutableArray.CreateBuilder<RelaySlot>(playerCount);
+            int index = 0;
+            foreach (var player in Players)
+            {
+                player.Port = ports[index];
+                slots.Add(new RelaySlot(player.Name, ports[index]));
+                index++;
+            }
+
+            TunnelAddress = tunnel.Address;
+            TunnelPort = tunnel.Port;
+            NotifyChanged();
+            return slots.MoveToImmutable();
+        }
+
+        /// <summary>
+        /// 冻结本局写盘数据（<c>TryBegin</c> 时调用）：之后房间里的地图/阵营/队伍/选项编辑不影响本局。
+        /// </summary>
+        internal RoomLaunchData CaptureLaunchData()
+        {
+            GameModeMap map = SelectedMap
+                ?? throw new InvalidOperationException(UiText.T("Room.SelectMapFirst", "Please select a map first."));
+
+            var players = new Dictionary<string, PlayerInfo>(StringComparer.OrdinalIgnoreCase);
+            foreach (RoomPlayerState state in Players)
+            {
+                players[state.Name] = new PlayerInfo
+                {
+                    Name = state.Name,
+                    SideId = state.Side,
+                    ColorId = state.Color,
+                    StartingLocation = state.Start,
+                    TeamId = state.Team,
+                    Ready = state.Ready,
+                    Port = state.Port,
+                };
+            }
+
+            var aiPlayers = new List<PlayerInfo>(_aiPlayers.Count);
+            foreach (PlayerInfo ai in _aiPlayers)
+            {
+                aiPlayers.Add(new PlayerInfo
+                {
+                    Name = ai.Name,
+                    SideId = ai.SideId,
+                    ColorId = ai.ColorId,
+                    StartingLocation = ai.StartingLocation,
+                    TeamId = ai.TeamId,
+                    IsAI = true,
+                });
+            }
+
+            List<TeamStartMapping> mappings = GetActiveTeamStartMappings();
+            List<GameSessionOption> options = GameOptions.ToList();
+
+            return new RoomLaunchData(
+                map,
+                RandomSeed,
+                SideCount,
+                IsHost,
+                TunnelAddress,
+                TunnelPort,
+                players,
+                aiPlayers,
+                mappings,
+                options,
+                RoomLaunchData.BuildFingerprint(map, RandomSeed, SideCount, players.Values, aiPlayers, mappings, options));
+        }
+
+        /// <summary>记录最近玩家（与内置开局一致，适配器成功提交时调用）。</summary>
+        internal void RecordOnlineRecentPlayers()
+        {
+            try
+            {
+                _userData.AddRecentPlayers(Players.Select(p => p.Name), RoomName);
+            }
+            catch (Exception ex)
+            {
+                Serilog.Log.Warning(ex, "记录最近玩家失败");
+            }
+        }
+
+        /// <summary>按适配器给出的计划写盘（不启动进程、不导航），使用 TryBegin 时冻结的数据。</summary>
+        internal PreparedSpawn PrepareOnlineSpawn(RoomLaunchData data, OnlineSpawnPlan plan, int gameId, Guid attemptId)
+        {
+            IOnlineRoomLauncher launcher = _onlineLauncher
+                ?? throw new InvalidOperationException("游戏启动服务尚未就绪，无法准备开局文件。");
+            return launcher.Prepare(data, plan, gameId, attemptId);
+        }
+
+        /// <summary>复用已准备好的文件启动游戏进程。</summary>
+        internal bool CommitOnlineLaunch(Guid attemptId)
+            => _onlineLauncher?.Commit(attemptId) ?? false;
+
+        /// <summary>游戏进程退出：通知适配器并释放本局资源。</summary>
+        internal void NotifyOnlineProcessExited(int exitCode) => _online.NotifyProcessExited(exitCode);
+
+        /// <summary>房间状态快照（真人保序、含观战；隧道节点按地址+UDP 端口给出）。</summary>
+        private OnlineRoomSnapshot CreateOnlineSnapshot()
+        {
+            var humans = ImmutableArray.CreateBuilder<string>(_playerOrder.Count);
+            foreach (string name in _playerOrder)
+            {
+                if (_players.ContainsKey(name))
+                    humans.Add(name);
+            }
+
+            var relays = ImmutableArray.CreateBuilder<RelayEndpoint>();
+            foreach (var tunnel in _tunnelHandler.Tunnels)
+                relays.Add(new RelayEndpoint(tunnel.Address, tunnel.Port));
+
+            var selected = _tunnelHandler.CurrentTunnel;
+            return new OnlineRoomSnapshot(
+                _revision,
+                _gameChannel?.ChannelName ?? string.Empty,
+                ProgramConstants.PLAYERNAME,
+                HostName,
+                humans.ToImmutable(),
+                selected is null ? null : new RelayEndpoint(selected.Address, selected.Port),
+                relays.ToImmutable());
+        }
+
+        /// <summary>仅通知 UI 重绘（不递增版本号、不重建快照，如在线开局的忙碌状态变化）。</summary>
+        internal void NotifyUiChanged() => Changed?.Invoke();
+
+        private void NotifyChanged()
+        {
+            _revision++;
+            _online.UpdateSnapshot(CreateOnlineSnapshot());
+            Changed?.Invoke();
+        }
 
         public void Dispose()
         {
+            _online.Dispose();
             _tunnelHandler.TunnelsRefreshed -= OnTunnelsRefreshed;
             _mapLoader.MapChanged -= OnMapLoaderMapChanged;
             MapSharer.MapDownloadFailed -= OnMapSharerDownloadFailed;

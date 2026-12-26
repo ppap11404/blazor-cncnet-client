@@ -77,13 +77,17 @@ namespace BlazorCncnetClient.Infrastructure
 
         private static double ClientVolume => Math.Clamp(UserINISettings.Instance.ClientVolume.Value, 0.0, 1.0);
 
-        public ValueTask ApplyClientVolumeAsync() =>
-            _js.InvokeVoidAsync("cncnet.setUiSoundVolume", ClientVolume);
+        public ValueTask ApplyClientVolumeAsync(double? preview = null) =>
+            _js.InvokeVoidAsync("cncnet.setUiSoundVolume", preview ?? ClientVolume);
 
         /// <summary>播放指定音效（按冷却窗口去重；无文件/音量 0/JS 失败时静默跳过）。</summary>
         public async Task PlayAsync(string name)
         {
             if (string.IsNullOrEmpty(name))
+                return;
+
+            // 「聊天消息音效」开关关闭时不播放聊天消息提示音。
+            if (name == Message && !UserINISettings.Instance.MessageSound.Value)
                 return;
 
             double cooldown = CooldownFor(name);

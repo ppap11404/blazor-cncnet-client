@@ -116,20 +116,6 @@
         document.documentElement.removeAttribute('data-theme-pending');
     }
 
-    // 启动时先跑一次空过渡，预热 WebView 的 View Transition 管线（首次过渡的初始化开销较大），
-    // 等真正第一次切页时就不会因为“首次合成快照/分配图层”而卡一下。
-    function warmPageTransition() {
-        if (typeof document.startViewTransition !== 'function') return;
-        try {
-            const transition = document.startViewTransition(() => { });
-            // 只做快照/管线初始化，不保留动画覆盖层。
-            void transition.ready.then(() => transition.skipTransition()).catch(() => { });
-            void transition.finished.catch(() => { });
-        } catch {
-            // 不支持或被禁用时忽略
-        }
-    }
-
     // 启动时把遭遇战页要用的图标/地图预览预取并解码，避免第一次进入时
     // 在过渡动画期间集中发生图片下载/解码导致掉帧（第二次进入不卡正是因为有缓存）。
     async function prewarmImages(urls) {
@@ -147,11 +133,12 @@
         }));
     }
 
-    // 遭遇战页较重，挂载到 DOM 时若立即开始滑入，动画会在布局/首绘期间就快跑完，
-    // 用户看到的是“直接出现”。这里等首屏绘制完成后再触发滑入，保证动效可见。
+    // 所有页面统一采用纯 transform 的页内滑入（不再使用 View Transition 整页快照）。
+    // 页面挂载到 DOM 时若立即开始滑入，动画会在首次布局/首绘期间就快跑完，
+    // 用户看到的是“直接出现”；这里等首屏绘制完成后再触发滑入，保证动效可见且不与布局争帧。
     function startPageSlide() {
         const page = document.querySelector('.shell > [data-client-page]');
-        if (!page || page.dataset.clientPage !== '/skirmish' || !page.classList.contains('page-slide-pending'))
+        if (!page || !page.classList.contains('page-slide-pending'))
             return;
         requestAnimationFrame(() => requestAnimationFrame(() => {
             if (!page.isConnected || !page.classList.contains('page-slide-pending'))
@@ -160,76 +147,6 @@
             void page.offsetWidth; // 强制重排，确保新加的动画从头开始
             page.classList.add('page-slide');
         }));
-    }
-
-    let skipPageTransition;
-
-    function beginPageTransition(path, backwards) {
-        skipPageTransition?.();
-        const root = document.documentElement;
-        const pageSelector = '.shell > [data-client-page]';
-        const outgoing = document.querySelector(pageSelector);
-        if (!outgoing || typeof document.startViewTransition !== 'function' ||
-            root.hasAttribute('data-theme-pending') || document.hidden ||
-            document.querySelector('.msgbox-overlay') ||
-            window.matchMedia('(prefers-reduced-motion: reduce)').matches)
-            return;
-
-        return new Promise(resumeNavigation => {
-            let transition;
-            let finishUpdate;
-            const updated = new Promise(resolve => { finishUpdate = resolve; });
-            const observer = new MutationObserver(() => {
-                const incoming = document.querySelector(pageSelector);
-                if (incoming === outgoing) return;
-                if (incoming?.dataset.clientPage !== path || document.querySelector('.msgbox-overlay')) {
-                    skip();
-                    return;
-                }
-
-                // Capture the new page at full opacity, before its entry animations run.
-                incoming.setAttribute('data-entry-captured', '');
-                incoming.querySelectorAll('.page-anim').forEach(element => {
-                    element.setAttribute('data-entry-captured', '');
-                });
-                observer.disconnect();
-                finishWaiting();
-            });
-            const timeout = setTimeout(() => skip(), 450);
-            const finishWaiting = () => {
-                observer.disconnect();
-                clearTimeout(timeout);
-                finishUpdate();
-            };
-            const finish = () => {
-                finishWaiting();
-                resumeNavigation();
-                if (skipPageTransition === skip) {
-                    delete root.dataset.pageTransition;
-                    skipPageTransition = undefined;
-                }
-            };
-            const skip = () => {
-                transition?.skipTransition();
-                finish();
-            };
-
-            try {
-                root.dataset.pageTransition = backwards ? 'back' : 'forward';
-                skipPageTransition = skip;
-                transition = document.startViewTransition(() => {
-                    if (skipPageTransition === skip)
-                        observer.observe(document.body, { childList: true, subtree: true });
-                    // Let Blazor navigate once the outgoing page has been captured.
-                    resumeNavigation();
-                    return updated;
-                });
-                void transition.ready.catch(() => {});
-                void transition.finished.then(finish, finish);
-            } catch {
-                finish();
-            }
-        });
     }
 
     /* ── 插件资源注入（F4：外部插件目录的 css/js，经 GameContentServer 伺服） ────
@@ -706,6 +623,7 @@
        · 切换主题/进出主菜单用音量渐变，避免突兀。 */
     let _menuMusic = null;
     let _menuMusicFade = null;
+    let _menuMusicStopTimer = null;
     let _menuMusicAwaitingGesture = false;
 
     function menuMusic() {
@@ -713,6 +631,16 @@
             _menuMusic = new Audio();
             _menuMusic.loop = true;
             _menuMusic.preload = 'auto';
+            // 兜底：个别环境若未按 loop 属性循环（ended 仍触发），显式回到开头重播。
+            _menuMusic.addEventListener('ended', () => {
+                const el = _menuMusic;
+                if (!el) return;
+                try {
+                    el.currentTime = 0;
+                    const p = el.play();
+                    if (p && p.catch) p.catch(() => {});
+                } catch { /* 忽略 */ }
+            });
         }
         return _menuMusic;
     }
@@ -733,6 +661,8 @@
 
     function playMenuMusic(url, volume) {
         if (!url) { stopMenuMusic(0); return; }
+        // 取消尚未触发的旧停止定时器（快速离开房间再返回时，避免它把重新播放的音乐暂停）。
+        if (_menuMusicStopTimer) { clearTimeout(_menuMusicStopTimer); _menuMusicStopTimer = null; }
         const v = typeof volume === 'number' ? Math.max(0, Math.min(1, volume)) : 0.6;
         const el = menuMusic();
 
@@ -766,11 +696,15 @@
 
     function stopMenuMusic(fadeMs) {
         const el = _menuMusic;
+        if (_menuMusicStopTimer) { clearTimeout(_menuMusicStopTimer); _menuMusicStopTimer = null; }
         if (!el || el.paused) return;
         const ms = typeof fadeMs === 'number' ? fadeMs : 300;
         if (ms <= 0) { el.pause(); el.volume = 0; return; }
         menuMusicFadeTo(0, ms);
-        setTimeout(() => { if (_menuMusic && !_menuMusicFade) _menuMusic.pause(); }, ms + 80);
+        _menuMusicStopTimer = setTimeout(() => {
+            _menuMusicStopTimer = null;
+            if (_menuMusic && !_menuMusicFade) _menuMusic.pause();
+        }, ms + 80);
     }
 
     /* ── 自绘下拉（IconSelect）─────────────────────────────────────
@@ -820,6 +754,32 @@
     }
 
     function iconSelectHide() { selHide(); }
+
+    /* 滚轮切换：Blazor 的 @onwheel 注册的是 passive 监听，preventDefault 无效、事件还可能被页面滚动吞掉。
+       这里用 { passive: false } 手动绑定在按钮上：滚一格切一项（90ms 限流，避免一次滚动连跳多格），
+       并阻止事件冒泡出去导致页面跟着滚动。 */
+    function iconSelectWheel(trigger, dotNetRef) {
+        if (!trigger || !dotNetRef || typeof trigger.addEventListener !== 'function') return;
+        if (trigger.__cnWheel) return; // 同一元素只绑一次（组件重渲染不会重复绑定）
+        let last = 0;
+        const onWheel = (e) => {
+            if (!e.deltaY || trigger.disabled) return;
+            e.preventDefault();
+            const now = performance.now();
+            if (now - last < 90) return;
+            last = now;
+            try { dotNetRef.invokeMethodAsync('OnWheelAsync', e.deltaY); }
+            catch (err) { /* 组件已释放：忽略 */ }
+        };
+        trigger.__cnWheel = onWheel;
+        trigger.addEventListener('wheel', onWheel, { passive: false });
+    }
+
+    function iconSelectWheelOff(trigger) {
+        if (!trigger || !trigger.__cnWheel) return;
+        trigger.removeEventListener('wheel', trigger.__cnWheel, { passive: false });
+        trigger.__cnWheel = null;
+    }
 
     // ── 界面音效（对齐上游 XNAUI：XNAButton 悬停/点击、CheckBox、DropDown） ──
     // 音频文件与搜索路径由 .NET 侧传入（Resources/button.wav、checkbox.wav、dropdown.wav）。
@@ -963,7 +923,7 @@
         });
     }
 
-    window.cncnet = { initStars, initGlobe, initRadarScan, initReadout, setPlayerCount, toast, applyTheme, getTheme, setThemeUrls, initializeTheme, revealApp, warmPageTransition, prewarmImages, startPageSlide, beginPageTransition, injectCss, injectJs, initMenuKeyNav, disposeMenuKeyNav, scrollToBottom, getViewport, initLobbyKeyNav, disposeLobbyKeyNav, initHostActivityWatcher, disposeHostActivityWatcher, copyText, fitMapPreview, initTopBar, disposeTopBar, playMenuMusic, stopMenuMusic, initUiSounds, setUiSoundVolume, setUiHoverVolume, playUiSound, iconSelectToggle, iconSelectHide, now: browserNow, afterPaint, waitForPage };
+    window.cncnet = { initStars, initGlobe, initRadarScan, initReadout, setPlayerCount, toast, applyTheme, getTheme, setThemeUrls, initializeTheme, revealApp, prewarmImages, startPageSlide, injectCss, injectJs, initMenuKeyNav, disposeMenuKeyNav, scrollToBottom, getViewport, initLobbyKeyNav, disposeLobbyKeyNav, initHostActivityWatcher, disposeHostActivityWatcher, copyText, fitMapPreview, initTopBar, disposeTopBar, playMenuMusic, stopMenuMusic, initUiSounds, setUiSoundVolume, setUiHoverVolume, playUiSound, iconSelectToggle, iconSelectHide, iconSelectWheel, iconSelectWheelOff, now: browserNow, afterPaint, waitForPage };
 })();
 
 // ── 回放文件拖放导入（主菜单）─────────────────────────────────

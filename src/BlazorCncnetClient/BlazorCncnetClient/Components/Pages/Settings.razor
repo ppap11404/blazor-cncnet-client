@@ -215,14 +215,65 @@
             SetDraft("theme", key);
     }
 
+    /* ── 音频设置即时预览 ──
+       音量滑块与主菜单音乐开关在改动时立即作用于当前音频（不必等保存），
+       取消/未保存离开时恢复为已保存的设置值；持久化仍由「保存设置」统一提交。 */
+
+    private void OnAudioDoubleInput(string key, ChangeEventArgs e)
+    {
+        if (double.TryParse(e.Value?.ToString(), NumberStyles.Float, CultureInfo.InvariantCulture, out var v))
+        {
+            _draft[key] = v;
+            StateHasChanged();
+            _ = PreviewAudioAsync();
+        }
+    }
+
+    private void OnAudioIntInput(string key, ChangeEventArgs e)
+    {
+        if (int.TryParse(e.Value?.ToString(), out var v))
+        {
+            _draft[key] = v;
+            StateHasChanged();
+            _ = PreviewAudioAsync();
+        }
+    }
+
+    private void OnPlayMainMenuMusicChanged(ChangeEventArgs e)
+    {
+        SetDraftBool("playMainMenuMusic", e);
+        _ = PreviewAudioAsync();
+    }
+
+    /// <summary>按草稿值（未改动的项回退到已保存值）立即应用主菜单音乐与界面音效音量。</summary>
+    private async Task PreviewAudioAsync()
+    {
+        try
+        {
+            double sound = GetDouble("soundVolume", SettingsSvc.Ini.SoundVolume.Value);
+            double score = GetDouble("scoreVolume", SettingsSvc.Ini.ScoreVolume.Value);
+            string? url = ThemeProvider.Current.MusicUrl;
+            if (!GetBool("playMainMenuMusic", SettingsSvc.Ini.PlayMainMenuMusic.Value) || string.IsNullOrEmpty(url))
+                await JS.InvokeVoidAsync("cncnet.stopMenuMusic", 300);
+            else
+                await JS.InvokeVoidAsync("cncnet.playMenuMusic", url, Math.Clamp(sound * score, 0.0, 1.0));
+            await UiSound.ApplyClientVolumeAsync(Math.Clamp(GetInt("clientVolume", (int)Math.Round(SettingsSvc.Ini.ClientVolume.Value * 100)), 0, 100) / 100.0);
+        }
+        catch
+        {
+            // WebView 未就绪时忽略预览失败
+        }
+    }
+
+    /// <summary>草稿里是否有音频项（未保存离开时需要恢复已保存的音频状态）。</summary>
+    private bool HasAudioDraft =>
+        _draft.ContainsKey("soundVolume") || _draft.ContainsKey("scoreVolume")
+        || _draft.ContainsKey("playMainMenuMusic") || _draft.ContainsKey("clientVolume");
+
     /// <summary>主题下拉项：与旧原生 select 一致的“名称 · 副标题”文案。</summary>
     private IReadOnlyList<TextSelectItem> ThemeItems => ThemeProvider.Themes
-        .Select(theme =>
-        {
-            var name = Ui($"Settings.ThemeName.{theme.Key}", theme.Name);
-            var hint = Ui($"Settings.ThemeHint.{theme.Key}", theme.Hint);
-            return new TextSelectItem(theme.Key, string.IsNullOrEmpty(hint) ? name : $"{name} · {hint}");
-        })
+        .Select(theme => new TextSelectItem(theme.Key,
+            string.IsNullOrEmpty(theme.Hint) ? theme.Name : $"{theme.Name} · {theme.Hint}"))
         .ToArray();
 
     /* ── 游戏渲染器选择（原版 Display render options，草稿内暂存，保存时应用） ── */
@@ -785,9 +836,19 @@
         _saving = true;
         try
         {
-            SettingsSvc.Save();
-            if (_draft.ContainsKey("clientVolume"))
-                await UiSound.ApplyClientVolumeAsync();
+            // 落盘失败（如游戏目录无写入权限）不能让整个保存流程中断：
+            // 已改的内存设置仍继续应用（主题/语言/音频即时生效），并明确提示用户。
+            bool saveFailed = false;
+            try
+            {
+                SettingsSvc.Save();
+            }
+            catch (Exception ex)
+            {
+                saveFailed = true;
+                Logger.LogError(ex, "保存设置失败");
+            }
+            await UiSound.ApplyClientVolumeAsync();
 
             // 已连接时即时应用「跟随的游戏」变化（原版 Instance_SettingsSaved），无需重连。
             LobbySvc.ApplyFollowedGames();
@@ -800,7 +861,12 @@
 
             _draft.Clear();
 
-            if (restartRequired)
+            if (saveFailed)
+            {
+                _ = JS.InvokeVoidAsync("cncnet.toast",
+                    Ui("Settings.SaveFailed", "Failed to save settings · check write access to the game folder"), "err");
+            }
+            else if (restartRequired)
             {
                 // 原版 OptionsWindow.SaveSettings：需要重启时弹窗询问，而不是只给一句保存提示。
                 bool restartNow = await MessageBox.ShowAsync(
@@ -839,7 +905,10 @@
         if (_saving)
             return;
 
+        bool audioChanged = HasAudioDraft;
         _draft.Clear();
+        if (audioChanged)
+            _ = PreviewAudioAsync();
 
         // 防御：来源页若被记录为设置页自身（历史基址差异），回主菜单，避免在设置页内循环。
         string target = SettingsReturnUri;
@@ -979,7 +1048,7 @@
             <div class="set-ctl">
                 <input class="set-range" type="range" min="0" max="1" step="0.05"
                        value="@(GetDouble("soundVolume", SettingsSvc.Ini.SoundVolume.Value).ToString(CultureInfo.InvariantCulture))"
-                       @onchange="@(e => SetDraftDouble("soundVolume", e))" />
+                       @oninput="@(e => OnAudioDoubleInput("soundVolume", e))" />
                 <span class="set-val">@((int)(GetDouble("soundVolume", SettingsSvc.Ini.SoundVolume.Value) * 100))%</span>
             </div>
         </div>
@@ -989,7 +1058,7 @@
             <div class="set-ctl">
                 <input class="set-range" type="range" min="0" max="1" step="0.05"
                        value="@(GetDouble("scoreVolume", SettingsSvc.Ini.ScoreVolume.Value).ToString(CultureInfo.InvariantCulture))"
-                       @onchange="@(e => SetDraftDouble("scoreVolume", e))" />
+                       @oninput="@(e => OnAudioDoubleInput("scoreVolume", e))" />
                 <span class="set-val">@((int)(GetDouble("scoreVolume", SettingsSvc.Ini.ScoreVolume.Value) * 100))%</span>
             </div>
         </div>
@@ -999,7 +1068,7 @@
             <div class="set-ctl">
                 <input class="set-range" type="range" min="0" max="1" step="0.05"
                        value="@(GetDouble("voiceVolume", SettingsSvc.Ini.VoiceVolume.Value).ToString(CultureInfo.InvariantCulture))"
-                       @onchange="@(e => SetDraftDouble("voiceVolume", e))" />
+                       @oninput="@(e => OnAudioDoubleInput("voiceVolume", e))" />
                 <span class="set-val">@((int)(GetDouble("voiceVolume", SettingsSvc.Ini.VoiceVolume.Value) * 100))%</span>
             </div>
         </div>
@@ -1012,7 +1081,7 @@
             <div class="set-ctl">
                 <input id="client-volume" class="set-range" type="range" min="0" max="100" step="1"
                        value="@clientPercent"
-                       @oninput="@(e => SetDraftInt("clientVolume", e))" />
+                       @oninput="@(e => OnAudioIntInput("clientVolume", e))" />
                 <span class="set-val">@clientPercent%</span>
             </div>
         </div>
@@ -1023,7 +1092,7 @@
             <div class="set-ctl">
                 <label class="set-toggle">
                     <input type="checkbox" checked="@(GetBool("playMainMenuMusic", SettingsSvc.Ini.PlayMainMenuMusic.Value))"
-                           @onchange="@(e => SetDraftBool("playMainMenuMusic", e))" />
+                           @onchange="@OnPlayMainMenuMusicChanged" />
                     <span class="tk"></span>
                 </label>
             </div>
@@ -1495,6 +1564,12 @@
 
     public void Dispose()
     {
+        // 带未保存的音频草稿离开（非保存/取消路径）时恢复已保存的音频状态。
+        if (HasAudioDraft)
+        {
+            _draft.Clear();
+            _ = PreviewAudioAsync();
+        }
         SettingsSvc.SettingsChanged -= OnSettingsChanged;
         ThemeProvider.ThemeChanged -= OnThemeChanged;
         TranslationSvc.LanguageChanged -= OnLanguageChanged;

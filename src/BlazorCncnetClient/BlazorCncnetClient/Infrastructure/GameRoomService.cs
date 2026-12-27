@@ -26,7 +26,7 @@ namespace BlazorCncnetClient.Infrastructure
     /// 协议迁移自原客户端 CnCNetLobby.cs（RandomizeChannelName / _JoinGame）与
     /// CnCNetGameLobby.cs（BroadcastGame / GSETTINGS / GO / PO / OR / R / START）。
     /// </summary>
-    public sealed class GameRoomService : IGameRoomService, IDisposable
+    public sealed partial class GameRoomService : IGameRoomService, IDisposable
     {
         private const int INITIAL_GAME_BROADCAST_DELAY_MS = 600;
         private const int GAME_BROADCAST_INTERVAL_MS = 30000; // 原版 30s 一次
@@ -545,6 +545,7 @@ namespace BlazorCncnetClient.Infrastructure
         /// <summary>离开房间：停止广播、PART 频道并清理状态。</summary>
         public void LeaveGame()
         {
+            AbortOreo("roster");
             if (_gameChannel is null)
                 return;
             _online.LeaveRoom();
@@ -1306,6 +1307,7 @@ namespace BlazorCncnetClient.Infrastructure
         /// </summary>
         public void StartGame()
         {
+            if (OreoBusy) return;
             if (!IsHost || _gameChannel is null || !IsJoined)
                 return;
             if (SelectedMap is null)
@@ -1366,6 +1368,11 @@ namespace BlazorCncnetClient.Infrastructure
                 if (OreoTunnel.IsOreo(LocalGame?.InternalName) && playerCount > 1)
                     sb.Append(TunnelPort).Append(':');
                 sb.Append(p.Port);
+            }
+            if (playerCount > 1 && OreoTunnel.IsOreo(LocalGame?.InternalName))
+            {
+                BeginOreo(sb.ToString()["START ".Length..]);
+                return;
             }
             _gameChannel.SendCTCPMessage(sb.ToString(), QueuedMessageType.SYSTEM_MESSAGE, 10);
 
@@ -1673,6 +1680,7 @@ namespace BlazorCncnetClient.Infrastructure
 
         private void OnChannelUserAdded(object? sender, ChannelUserEventArgs e)
         {
+            AbortOreo("roster");
             var name = e.User.IRCUser.Name;
             if (name == ProgramConstants.PLAYERNAME)
             {
@@ -1752,6 +1760,7 @@ namespace BlazorCncnetClient.Infrastructure
             bool hostLeft = !string.IsNullOrEmpty(HostName)
                 && string.Equals(userName, HostName, StringComparison.OrdinalIgnoreCase);
 
+            AbortOreo("roster");
             RemovePlayerTracked(userName);
 
             // 原版 CnCNetGameLobby：其他玩家离开房间时播放 leavegame
@@ -1849,6 +1858,8 @@ namespace BlazorCncnetClient.Infrastructure
                 case "PEO": HandlePlayerExtraOptions(e.UserName, args); break;
                 case "GO": HandleGameOptions(e.UserName, args); break;
                 case "GSETTINGS": HandleGameLobbySettings(e.UserName, args); break;
+                case "O2PREP": HandleOreoPrepare(e.UserName, args); break;
+                case "O2ACK": case "O2NO": case "O2STOP": HandleOreoReply(command, e.UserName, args); break;
                 case "START": HandleStartMessage(e.UserName, args); break;
                 case "STRTD": _gameChannel?.AddMessage(new ChatMessage(UiText.T("Room.GameStarted", "The game has started"))); break;
                 case DICE_ROLL_MESSAGE: HandleDiceRollResult(e.UserName, args); break;
@@ -2087,22 +2098,7 @@ namespace BlazorCncnetClient.Infrastructure
                 return;
             if (OreoTunnel.IsOreo(LocalGame?.InternalName))
             {
-                if (!OreoTunnel.TryReadStart(parts, _players.Keys, out var address, out var serverPort, out var ids))
-                {
-                    _gameChannel?.AddMessage(new ChatMessage("Oreo 开局信息与房间不一致，请重新准备。"));
-                    return;
-                }
-                var tunnel = _tunnelHandler.Tunnels.FirstOrDefault(t => t.Address == address && t.Port == serverPort);
-                if (tunnel is null)
-                {
-                    _gameChannel?.AddMessage(new ChatMessage("本地找不到房主选择的隧道，请刷新隧道列表后重试。"));
-                    return;
-                }
-                foreach (var pair in ids) _players[pair.Key].Port = pair.Value;
-                TunnelAddress = tunnel.Address;
-                TunnelPort = tunnel.Port;
-                UniqueGameId = gameId;
-                GameStartRequested?.Invoke();
+                HandleOreoCommit(args);
                 return;
             }
             UniqueGameId = gameId;
@@ -2424,6 +2420,7 @@ namespace BlazorCncnetClient.Infrastructure
 
         public void Dispose()
         {
+            AbortOreo("roster");
             _online.Dispose();
             _tunnelHandler.TunnelsRefreshed -= OnTunnelsRefreshed;
             _mapLoader.MapChanged -= OnMapLoaderMapChanged;

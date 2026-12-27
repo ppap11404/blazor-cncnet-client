@@ -57,6 +57,8 @@ public sealed class GameLaunchService : IOnlineRoomLauncher, IDisposable
         _spawnMapPatcher = spawnMapPatcher;
         _launcher = launcher;
 
+        _room.PrepareOreo += PrepareLaunch;
+        _room.CancelOreo += CloseTunnel;
         _room.GameStartRequested += OnGameStartRequested;
         _room.AttachOnlineLauncher(this);
         _launcher.GameProcessStarted += OnGameProcessStarted;
@@ -68,46 +70,10 @@ public sealed class GameLaunchService : IOnlineRoomLauncher, IDisposable
     private void OnGameStartRequested()
     {
         if (_launchInProgress) return;
-        var players = _room.GetPlayerInfos();
-        var gameModeMap = _room.SelectedMap;
-        if (gameModeMap is null)
-            return; // StartGame 已校验，防御性返回
-
         try
         {
-            // 1. 生成 spawn.ini + spawnmap.ini（游戏以 -SPAWN 启动时读取；多人局写入 [Tunnel] 隧道信息；
-            //    房主添加的 AI 玩家经 aiPlayers 写入 [HouseHandicaps]/[HouseCountries]，无端口/隧道；
-            //    gameOptions 写入 [Settings] 并应用自定义地图代码，随 GO 广播与房主一致）
-            // 房间内保留“随机”选项（SideId/ColorId 的上游索引语义），开局时按共享随机种子
-            // 在各客户端本地解析为具体阵营/颜色（对齐上游 GameLobbyBase.Randomize）
-            bool oreo = OreoTunnel.IsOreo(ClientConfiguration.Instance.LocalGame) && players.Count > 1;
-            if (oreo)
-                players = OreoTunnel.Ordered(players, _room.HostName);
-            var roster = MultiplayerOptionResolver.Resolve(
-                players, _room.AIPlayers, _room.SideCount, _room.RandomSeed, gameModeMap);
-
-            if (oreo)
-            {
-                int local = roster.Players.FindIndex(p => p.Name == ProgramConstants.PLAYERNAME);
-                if (local < 0 || (local == 0) != _room.IsHost)
-                    throw new InvalidOperationException("本地身份与 Oreo 房间成员不一致。");
-                _tunnel = new OreoTunnel(_room.TunnelAddress, _room.TunnelPort,
-                    roster.Players.Select(p => p.Port).ToArray(), local);
-                foreach (var p in roster.Players)
-                {
-                    p.IPAddress = "127.0.0.1";
-                    p.Port = p.Name == ProgramConstants.PLAYERNAME ? _tunnel.GamePort : _tunnel.PeerPort(p.Port);
-                }
-            }
-            SpawnIniGenerator.WriteSpawnIni(
-                roster.Players, gameModeMap, _room.RandomSeed, _room.SideCount,
-                _room.UniqueGameId, _room.IsHost,
-                _room.TunnelAddress, _room.TunnelPort,
-                roster.AIPlayers,
-                teamStartMappings: _room.GetActiveTeamStartMappings(),
-                gameOptions: _room.GameOptions);
-            SpawnIniGenerator.WriteMap(roster.Players, gameModeMap, _room.GameOptions,
-                roster.AIPlayers.Count, _spawnMapPatcher);
+            if (!_room.OreoCommitted) PrepareLaunch();
+            else if (_tunnel == null) throw new InvalidOperationException("联机配置已失效，请重新准备。");
 
             // 2. 标记对局进行中并跳转加载等待页
             _launchInProgress = true;
@@ -120,10 +86,54 @@ public sealed class GameLaunchService : IOnlineRoomLauncher, IDisposable
         {
             CloseTunnel();
             _launchInProgress = false;
+            _room.FinishOreo();
             _nav.NavigateTo("/online/game");
             _ = _messageBox.ShowAsync(UiText.T("Launch.ConfigErrorTitle", "Failed to generate game configuration"), ex.Message,
                 MessageBoxButtons.Ok, MessageBoxKind.Error);
         }
+    }
+
+    private void PrepareLaunch()
+    {
+        if (_launchInProgress || _tunnel != null) throw new InvalidOperationException("上一局尚未退出。");
+        var players = _room.GetPlayerInfos();
+        var gameModeMap = _room.SelectedMap;
+        if (gameModeMap is null)
+            throw new InvalidOperationException("请选择地图。");
+
+        // 1. 生成 spawn.ini + spawnmap.ini（游戏以 -SPAWN 启动时读取；多人局写入 [Tunnel] 隧道信息；
+        //    房主添加的 AI 玩家经 aiPlayers 写入 [HouseHandicaps]/[HouseCountries]，无端口/隧道；
+        //    gameOptions 写入 [Settings] 并应用自定义地图代码，随 GO 广播与房主一致）
+        // 房间内保留“随机”选项（SideId/ColorId 的上游索引语义），开局时按共享随机种子
+        // 在各客户端本地解析为具体阵营/颜色（对齐上游 GameLobbyBase.Randomize）
+        bool oreo = OreoTunnel.IsOreo(ClientConfiguration.Instance.LocalGame) && players.Count > 1;
+        if (oreo)
+            players = OreoTunnel.Ordered(players, _room.HostName);
+        var roster = MultiplayerOptionResolver.Resolve(
+            players, _room.AIPlayers, _room.SideCount, _room.RandomSeed, gameModeMap);
+
+        if (oreo)
+        {
+            int local = roster.Players.FindIndex(p => p.Name == ProgramConstants.PLAYERNAME);
+            if (local < 0 || (local == 0) != _room.IsHost)
+                throw new InvalidOperationException("本地身份与 Oreo 房间成员不一致。");
+            _tunnel = new OreoTunnel(_room.TunnelAddress, _room.TunnelPort,
+                roster.Players.Select(p => p.Port).ToArray(), local);
+            foreach (var p in roster.Players)
+            {
+                p.IPAddress = "127.0.0.1";
+                p.Port = p.Name == ProgramConstants.PLAYERNAME ? _tunnel.GamePort : _tunnel.PeerPort(p.Port);
+            }
+        }
+        SpawnIniGenerator.WriteSpawnIni(
+            roster.Players, gameModeMap, _room.RandomSeed, _room.SideCount,
+            _room.UniqueGameId, _room.IsHost,
+            _room.TunnelAddress, _room.TunnelPort,
+            roster.AIPlayers,
+            teamStartMappings: _room.GetActiveTeamStartMappings(),
+            gameOptions: _room.GameOptions);
+        SpawnIniGenerator.WriteMap(roster.Players, gameModeMap, _room.GameOptions,
+            roster.AIPlayers.Count, _spawnMapPatcher);
     }
 
     private void CloseTunnel()
@@ -268,6 +278,7 @@ public sealed class GameLaunchService : IOnlineRoomLauncher, IDisposable
             if (!_launchInProgress)
                 return;
             _launchInProgress = false;
+            _room.FinishOreo();
 
             CloseTunnel();
             // 在线开局适配器：通知本局结束并回收资源（无本局尝试时为空操作）
@@ -290,6 +301,7 @@ public sealed class GameLaunchService : IOnlineRoomLauncher, IDisposable
         _dispatcher.Post(() =>
         {
             _launchInProgress = false;
+            _room.FinishOreo();
             _room.NotifyOnlineProcessExited(-1);
 
             CloseTunnel();
@@ -304,6 +316,8 @@ public sealed class GameLaunchService : IOnlineRoomLauncher, IDisposable
     public void Dispose()
     {
         CloseTunnel();
+        _room.PrepareOreo -= PrepareLaunch;
+        _room.CancelOreo -= CloseTunnel;
         _room.GameStartRequested -= OnGameStartRequested;
         _launcher.GameProcessStarted -= OnGameProcessStarted;
         _launcher.GameProcessExited -= OnGameProcessExited;

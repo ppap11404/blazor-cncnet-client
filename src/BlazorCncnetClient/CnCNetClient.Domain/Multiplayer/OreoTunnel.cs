@@ -21,6 +21,46 @@ public sealed class OreoTunnel : IDisposable
     private readonly List<Task> pumps = new();
     private readonly int self;
     private int disposed;
+    // Optional LL1 room diagnosis. Never log packet contents, endpoints or player names.
+    private int fromGame, toRelay, fromRelay, toGame, rejected, relayErrors, localErrors;
+    private readonly object statsLock = new();
+    private string lastError = "-";
+    private string roomTag = "";
+    private int localSeat;
+    private long began;
+    private static string Tag(string value)
+    {
+        return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(
+            System.Text.Encoding.UTF8.GetBytes(value)))[..12];
+    }
+    private void Snapshot(string status)
+    {
+        try
+        {
+            lock (statsLock)
+            {
+                var dir = Path.Combine(AppContext.BaseDirectory, "logs");
+                Directory.CreateDirectory(dir);
+                string progress = $"gameTX={Volatile.Read(ref fromGame)} relayTX={Volatile.Read(ref toRelay)} relayRX={Volatile.Read(ref fromRelay)} gameRX={Volatile.Read(ref toGame)} dropped={Volatile.Read(ref rejected)} localErrors={Volatile.Read(ref localErrors)} relayErrors={Volatile.Read(ref relayErrors)} last={Volatile.Read(ref lastError)}";
+                string line = $"{DateTime.UtcNow:yyyy-MM-ddTHH:mm:ssZ} {status} room={roomTag} seat={localSeat} elapsed={(Environment.TickCount64 - began) / 1000}s {progress}";
+                File.AppendAllText(Path.Combine(dir, "Oreo-Link.log"),line + Environment.NewLine);
+            }
+        }
+        catch (Exception) { /* Observability must not change gameplay. */ }
+    }
+    private async Task ReportLink(CancellationToken token)
+    {
+        try
+        {
+            while (!token.IsCancellationRequested)
+            {
+                await Task.Delay(5000, token).ConfigureAwait(false);
+                Snapshot("sample");
+            }
+        }
+        catch (OperationCanceledException) { }
+    }
+
     public int GamePort { get; private set; }
     public int PeerPort(int id) => ((IPEndPoint)peers[id].LocalEndPoint!).Port;
 
@@ -28,6 +68,11 @@ public sealed class OreoTunnel : IDisposable
     public static bool IsRoom(string? channel) =>
         channel is { Length: 24 } && channel.StartsWith("#cncnet-oreo-game", StringComparison.OrdinalIgnoreCase)
         && channel.AsSpan(17).IndexOfAnyExceptInRange('0', '9') < 0;
+
+    // V2 may serialize a 16-bit ID as a signed short. Keep its exact bits.
+    // Leave invalid inputs out of range for the normal validation below.
+    internal static int WireId(int value) =>
+        value is >= short.MinValue and < 0 ? unchecked((ushort)value) : value;
 
     // START carries the same IP and listening port for every member, but a unique V2 ID.
     // Keep the room unchanged until the whole roster and the local tunnel list agree.
@@ -43,7 +88,9 @@ public sealed class OreoTunnel : IDisposable
         {
             var fields = parts[i + 1].Split(':');
             if (fields.Length != 3 || !int.TryParse(fields[1], out int udp) || udp is < 1 or > 65535
-                || !int.TryParse(fields[2], out int id) || id is < 1 or > 65535
+                || !int.TryParse(fields[2], out int rawId)) return false;
+            int id = WireId(rawId);
+            if (id is < 1 or > ushort.MaxValue
                 || !missing.Remove(parts[i]) || ids.ContainsValue(id)
                 || (i > 1 && (fields[0] != address || udp != serverPort))) return false;
             address = fields[0];
@@ -68,7 +115,7 @@ public sealed class OreoTunnel : IDisposable
     {
         if (count is < 2 or > 8 || ids.Length != count || ids.Any(id => id is < 1 or > 65535)
             || ids.Distinct().Count() != count)
-            throw new InvalidDataException("隧道没有为所有玩家分配独立编号，请更换隧道。");
+            throw new InvalidDataException("隧道返回的玩家编号无效或重复，请重新开始或更换隧道。");
     }
 
     public OreoTunnel(string address, int port, int[] ids, int localIndex)
@@ -91,6 +138,11 @@ public sealed class OreoTunnel : IDisposable
                 socket.Bind(new IPEndPoint(IPAddress.Loopback, 0));
                 socket.Connect(IPAddress.Loopback, GamePort);
             }
+            localSeat = localIndex;
+            began = Environment.TickCount64;
+            roomTag = Tag($"{address}:{port}:" + string.Join(",", ids));
+            Snapshot("open");
+            pumps.Add(ReportLink(stop.Token));
             foreach (var pair in peers)
                 pumps.Add(Pump(pair.Value, pair.Key, stop.Token));
             pumps.Add(Pump(uplink, null, stop.Token));
@@ -115,15 +167,30 @@ public sealed class OreoTunnel : IDisposable
                 if (destination.HasValue)
                 {
                     if (n > 0)
+                    {
+                        Interlocked.Increment(ref fromGame);
                         await uplink.SendAsync(packet.AsMemory(0, n + 4), SocketFlags.None, token).ConfigureAwait(false);
+                        Interlocked.Increment(ref toRelay);
+                    }
                 }
-                else if (n > 4 && BinaryPrimitives.ReadUInt16BigEndian(packet.AsSpan(2)) == self
-                    && peers.TryGetValue(BinaryPrimitives.ReadUInt16BigEndian(packet), out var peer))
-                    await peer.SendAsync(packet.AsMemory(4, n - 4), SocketFlags.None, token).ConfigureAwait(false);
+                else
+                {
+                    Interlocked.Increment(ref fromRelay);
+                    if (n > 4 && BinaryPrimitives.ReadUInt16BigEndian(packet.AsSpan(2)) == self
+                        && peers.TryGetValue(BinaryPrimitives.ReadUInt16BigEndian(packet), out var peer))
+                    {
+                        await peer.SendAsync(packet.AsMemory(4, n - 4), SocketFlags.None, token).ConfigureAwait(false);
+                        Interlocked.Increment(ref toGame);
+                    }
+                    else Interlocked.Increment(ref rejected);
+                }
             }
             catch (Exception) when (token.IsCancellationRequested) { break; }
             catch (SocketException e)
             {
+                if (destination.HasValue) Interlocked.Increment(ref localErrors);
+                else Interlocked.Increment(ref relayErrors);
+                Volatile.Write(ref lastError,e.SocketErrorCode.ToString());
                 // A peer can finish loading before the local game has bound its port.
                 if (e.SocketErrorCode != SocketError.ConnectionReset)
                     CnCNetClient.Tools.Logger.Log($"Oreo UDP: {e.SocketErrorCode}");
@@ -136,6 +203,7 @@ public sealed class OreoTunnel : IDisposable
     {
         if (Interlocked.Exchange(ref disposed, 1) != 0) return;
         stop.Cancel();
+        if (roomTag.Length != 0) Snapshot("closed");
         uplink.Dispose();
         foreach (var socket in peers.Values) socket.Dispose();
         _ = Task.WhenAll(pumps).ContinueWith(_ => stop.Dispose(), TaskScheduler.Default);

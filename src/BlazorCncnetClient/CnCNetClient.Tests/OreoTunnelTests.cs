@@ -25,6 +25,10 @@ public class OreoTunnelTests
 
     [Theory]
     [InlineData("B;127.0.0.1:50001:65000", true)]
+    [InlineData("B;127.0.0.1:50001:-536", true)]
+    [InlineData("B;127.0.0.1:50001:-28536", false)] // same wire ID as 37000
+    [InlineData("B;127.0.0.1:50001:-32769", false)]
+    [InlineData("B;127.0.0.1:50001:65536", false)]
     [InlineData("B;127.0.0.1:50002:65000", false)]
     [InlineData("B;127.0.0.1:50001:37000", false)]
     [InlineData("B;127.0.0.1:50001:0", false)]

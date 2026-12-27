@@ -439,8 +439,8 @@ else
                         </button>
                         @if (Room.IsHost)
                         {
-                            <button class="mb-btn primary start-btn" disabled="@(Room.SelectedMap is null || Room.IsOnlineLaunchBusy)" @onclick="OnStartGame">
-                                @T("Skirmish.StartGame", "Start game")
+                            <button class="mb-btn primary start-btn" disabled="@(Room.SelectedMap is null || Room.IsOnlineLaunchBusy || Room is GameRoomService { OreoBusy: true })" @onclick="OnStartGame">
+                                @(Room is GameRoomService { OreoBusy: true } ? "开局校验中…" : T("Skirmish.StartGame", "Start game"))
                             </button>
                         }
                     </div>

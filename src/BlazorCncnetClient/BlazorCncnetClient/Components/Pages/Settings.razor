@@ -272,8 +272,7 @@
 
     /// <summary>主题下拉项：与旧原生 select 一致的“名称 · 副标题”文案。</summary>
     private IReadOnlyList<TextSelectItem> ThemeItems => ThemeProvider.Themes
-        .Select(theme => new TextSelectItem(theme.Key,
-            string.IsNullOrEmpty(theme.Hint) ? theme.Name : $"{theme.Name} · {theme.Hint}"))
+        .Select(theme => new TextSelectItem(theme.Key, theme.Name))
         .ToArray();
 
     /* ── 游戏渲染器选择（原版 Display render options，草稿内暂存，保存时应用） ── */
@@ -940,7 +939,7 @@
         <div class="set-row" data-setting="MultiPlayer:Theme">
             <div class="set-info"><span class="set-name">@Ui("Settings.Theme", "Interface theme")</span><span class="set-hint">@Ui("Settings.ThemeHint", "THEME · global skin")</span></div>
             <div class="set-ctl">
-                <TextSelect Value="@GetStr("theme", ThemeProvider.Current.Key)" Items="ThemeItems" ValueChanged="OnThemeSelected" />
+                <TextSelect Value="@GetStr("theme", ThemeProvider.Current.Key)" Items="ThemeItems" ThemePreview="true" WheelEnabled="false" ValueChanged="OnThemeSelected" />
             </div>
         </div>
         <PluginSlot Key="settings.option.theme" />

@@ -1578,3 +1578,34 @@ input.set-text{width:210px;cursor:text}
 
 /* ── 主菜单拖放回放文件提示 ─────────────────────────────────── */
 body.replay-drop::after{content:"DROP REPLAY FILE";position:fixed;inset:12px;z-index:9999;display:flex;align-items:center;justify-content:center;border:2px dashed color-mix(in srgb,var(--cyan) 75%,transparent);border-radius:6px;background:color-mix(in srgb,var(--surface-field) 55%,transparent);color:var(--text);font:600 18px/1 'Orbitron',sans-serif;letter-spacing:.2em;pointer-events:none}
+
+/* Theme picker: miniature radar and command panel in each skin's palette. */
+.set-row[data-setting="MultiPlayer:Theme"] .icon-sel{width:192px}
+.icon-sel-list.skin-list:popover-open{
+  box-sizing:border-box;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));
+  padding:8px;gap:6px;box-shadow:0 14px 36px #0009}
+.skin-list .icon-sel-item{min-width:0;gap:9px;padding:7px;border:1px solid var(--line);height:56px}
+.skin-list .icon-sel-item:is(.sel,:focus-visible,:hover){border-color:var(--cyan)}
+.skin-list .icon-sel-item.sel::after{content:"✓";color:var(--cyan);font-weight:700}
+.skin-mini{
+  --ink:#48f3da;--base:#07262c;--hot:var(--ink);
+  display:block;position:relative;flex:none;width:62px;aspect-ratio:1.7;overflow:hidden;
+  background:linear-gradient(135deg,transparent 52%,color-mix(in srgb,var(--hot) 20%,transparent)),var(--base);
+  border:1px solid color-mix(in srgb,var(--ink) 50%,transparent);color:var(--ink)}
+.icon-sel-btn .skin-mini{width:32px}
+.skin-mini::before,.skin-mini::after{content:"";position:absolute}
+.skin-mini::before{inset:12% 48% 12% 5%;
+  background:radial-gradient(circle at 66% 36%,var(--hot) 0 5%,transparent 7%),
+    repeating-radial-gradient(circle,transparent 0 16%,currentColor 17% 19%,transparent 21% 27%),
+    conic-gradient(from 50deg,transparent 76%,color-mix(in srgb,currentColor 65%,transparent) 99%,transparent)}
+.skin-mini::after{inset:16% 7% 15% 57%;
+  background:linear-gradient(var(--hot) 0 21%,transparent 21% 38%,currentColor 38% 48%,transparent 48% 65%,currentColor 65% 75%,transparent 75% 90%,currentColor 90%)}
+.skin-mini[data-skin=inner]{--base:#09244b;--ink:#70bfff;--hot:#d2edff}
+.skin-mini[data-skin=ra]{--base:#302d22;--ink:#f2b23c;--hot:#ffdf8b}
+.skin-mini[data-skin=console]{--base:#020402;--ink:#5dff9a}
+.skin-mini[data-skin=console]::before{background:repeating-linear-gradient(transparent 0 3px,currentColor 3px 4px);clip-path:polygon(0 0,100% 0,70% 53%,97% 65%,40% 100%,0 100%)}
+.skin-mini[data-skin=cyberpunk]{--base:#190931;--ink:#29faff;--hot:#ff38bb}
+.skin-mini[data-skin=orange]{--base:#3a150a;--ink:#ff832f;--hot:#ffcc81}
+.skin-mini[data-skin=afterfall]{--base:#202327;--ink:#ffd2a3;--hot:#ee5734}
+.skin-mini[data-skin=afterfall]::before{
+  background:radial-gradient(ellipse at bottom,#ffce74,#c64420 36%,transparent 72%),linear-gradient(#4b5863,#dfb188 65%,#333 66%)}

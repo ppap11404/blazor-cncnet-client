@@ -1,17 +1,14 @@
-/* Oreo Afterfall 1.1.1 — API 1, resource-only */
+/* Oreo Afterfall 1.2.0 — API 1, resource-only */
 (() => {
   'use strict';
   const root = document.documentElement;
-  const sheet = document.querySelector('link[data-plugin="oreo-afterfall"]');
-  if (!sheet || root.dataset.afLoaded) return;
+  const scriptUrl = document.currentScript.src;
+  if (root.dataset.afLoaded) return;
   root.dataset.afLoaded = '1';
-  const key = 'oreo.afterfall.enabled';
   const motion = matchMedia('(prefers-reduced-motion: reduce)');
   const menu = '.stage > .panel > button.mbtn';
   const preview = '.stage > .left > .viewport';
-  let active = true, held = null, replay = null, timer = 0;
-  try { active = localStorage.getItem(key) !== 'off'; } catch {}
-  const media = new WeakMap();
+  let active = false, held = null, replay = null, timer = 0;
   const icons = {
     '◆':'M5 22V3m0 1c6-5 8 5 15 0v10c-7 5-9-5-15 0',
     '⬡':'M16 21v-2a5 5 0 0 0-5-5H7a5 5 0 0 0-5 5v2M13 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0m4-3a4 4 0 0 1 0 7m1 4q4 1 4 6',
@@ -95,7 +92,7 @@
       else delete proto.play;
     }
     if (!slot.audio) return;
-    slot.url=new URL(slot.file,sheet.href).href;
+    slot.url=new URL(slot.file,scriptUrl).href;
     slot.audio.addEventListener('error',()=>{
       if(slot.audio.src===slot.url) {
         slot.failed=true;
@@ -135,17 +132,11 @@
       if(!sounds.button.audio) syncSound('button');
     } else cue('button');
   }
-  function setTheme(on, save) {
+  function setTheme(on) {
+    if (active === on) return;
     active = on;
     syncSound('buttonHover');
     syncSound('button');
-    if (save) try { localStorage.setItem(key,on?'on':'off'); } catch {}
-    const other = document.getElementById('ext-theme');
-    if (other) {
-      if (!media.has(other)) media.set(other,other.media);
-      other.media = on ? 'not all' : media.get(other);
-    }
-    sheet.media = on ? 'all' : 'not all';
     root.toggleAttribute('data-af',on);
     if (!on) {
       document.querySelector('.af-air')?.remove();
@@ -158,46 +149,16 @@
   function refresh() {
     const stage = document.querySelector('main.stage');
     if (active && stage) decorate(stage);
-    const row = document.querySelector('.set-row[data-setting="MultiPlayer:Theme"]');
-    if (!row) return;
-    let toggle = row.querySelector('.af-toggle');
-    if (!toggle) {
-      toggle = document.createElement('button');
-      toggle.type='button';
-      toggle.className='af-toggle';
-      toggle.style.cssText='flex:none;padding:6px 10px;margin:5px 0;border:1px solid currentColor;color:var(--cyan);background:var(--surface-field);font:600 12px var(--font-cn);cursor:pointer;white-space:nowrap';
-      toggle.title='即时切换主题插件，关闭后使用客户端所选主题';
-      toggle.addEventListener('click',()=>setTheme(!active,true));
-      (row.querySelector('.set-info')||row).append(toggle);
-    }
-    const label = '余烬之城 · '+(active?'已开启':'已关闭');
-    if (toggle.textContent!==label) toggle.textContent=label;
-    toggle.setAttribute('aria-pressed',String(active));
   }
-  // Blazor replaces the route contents. Keep its controls and event handlers intact.
+  // Only the host theme selector controls the stylesheet and saved choice.
+  const followTheme = () => setTheme(root.dataset.theme === 'afterfall');
+  new MutationObserver(followTheme).observe(root,{attributes:true,attributeFilter:['data-theme']});
+  followTheme();
   let frame = 0;
-  const watcher = new MutationObserver(records => {
-    if (frame || !records.some(r=>r.type==='attributes'||[...r.addedNodes].some(n=>n.nodeType===1))) return;
+  new MutationObserver(records => {
+    if (!active || frame || !records.some(r=>[...r.addedNodes].some(n=>n.nodeType===1))) return;
     frame = requestAnimationFrame(()=>{frame=0;refresh()});
-  });
-  watcher.observe(document.body,{childList:true,subtree:true,attributes:true,attributeFilter:['data-setting']});
-  // A saved native theme selection takes precedence over the overlay.
-  let baseTheme = null;
-  const signature = ()=>[root.dataset.theme,document.getElementById('ext-theme')?.getAttribute('href')].join('|');
-  function hostChanged(){
-    const next = signature();
-    if (next===baseTheme) return;
-    baseTheme=next;
-    if (active) setTheme(false,true);
-  }
-  const headWatcher = new MutationObserver(hostChanged);
-  function watchBase(){
-    baseTheme=signature();
-    headWatcher.observe(document.head,{childList:true,subtree:true,attributes:true,attributeFilter:['href']});
-    headWatcher.observe(root,{attributes:true,attributeFilter:['data-theme']});
-  }
-  setTheme(active,false);
-  watchBase();
+  }).observe(document.body,{childList:true,subtree:true});
   function impact(btn,x,y,reduced) {
     const fx = document.createElement('div');
     fx.className='af-impact';

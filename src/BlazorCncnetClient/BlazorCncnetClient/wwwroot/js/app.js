@@ -746,7 +746,19 @@
         list.style.minWidth = r.width + 'px';
         list.style.maxWidth = (window.innerWidth - r.left - 8) + 'px';
         list.style.transform = up ? 'translateY(-100%)' : 'none';
+        if (list.classList.contains('skin-list')) {
+            const width = Math.min(Math.max(380, r.width), window.innerWidth - 16);
+            const above = r.top > window.innerHeight - r.bottom;
+            Object.assign(list.style, {
+                width: width + 'px', minWidth: '0', maxWidth: 'none',
+                left: Math.max(8, Math.min(r.right - width, window.innerWidth - width - 8)) + 'px',
+                top: (above ? r.top - 4 : r.bottom + 4) + 'px',
+                maxHeight: (above ? r.top : window.innerHeight - r.bottom) - 12 + 'px',
+                transform: above ? 'translateY(-100%)' : 'none'
+            });
+        }
         list.showPopover();
+        if (list.classList.contains('skin-list')) list.querySelector('.sel')?.scrollIntoView({block:'nearest'});
         selOpen = { list, trigger };
         document.addEventListener('pointerdown', selOnPointerDown, true);
         document.addEventListener('keydown', selOnKeyDown, true);

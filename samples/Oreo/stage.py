@@ -120,7 +120,7 @@ def main():
     (game / "config.toml").write_text('[paths]\nra2_dir = "Data"\nsettings_dir = "."\n', encoding="ascii")
     (game / "VERA.INI").write_text("[VERA]\nLanguage=zh-CN\nSkipIntro=yes\n", encoding="ascii")
     (game / "RA2MD.ini").write_text("[Video]\nScreenWidth=1280\nScreenHeight=720\n[Intro]\nPlay=no\n", encoding="ascii")
-    (dest / "ClientSettings.ini").write_text("[Options]\nTranslation=zh-CN\n[MultiPlayer]\nTheme=ra\n[Channels]\nOREO=True\nYR=False\n", encoding="ascii")
+    (dest / "ClientSettings.ini").write_text("[Options]\nTranslation=zh-CN\n[MultiPlayer]\nTheme=afterfall\n[Channels]\nOREO=True\nYR=False\n", encoding="ascii")
     print(dest)
 
 

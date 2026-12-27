@@ -2402,14 +2402,17 @@ CNCNet 客户端的界面由 WebView2 渲染，需要该运行时才能启动。
   <data name="Client:UI:Startup.DispatcherNotInitialized" xml:space="preserve">
     <value>InfiniFrameDispatcher 尚未初始化（请在 UI 线程调用 Initialize）。</value>
   </data>
+  <data name="Client:UI:Theme.AfterfallName" xml:space="preserve">
+    <value>余烬之城</value>
+  </data>
   <data name="Client:UI:Theme.MenuName" xml:space="preserve">
-    <value>青色HUD</value>
+    <value>青翠战术</value>
   </data>
   <data name="Client:UI:Theme.MenuHint" xml:space="preserve">
     <value>青单色 HUD</value>
   </data>
   <data name="Client:UI:Theme.InnerName" xml:space="preserve">
-    <value>蓝色HUD</value>
+    <value>深蓝舰桥</value>
   </data>
   <data name="Client:UI:Theme.InnerHint" xml:space="preserve">
     <value>蓝色指挥台</value>
@@ -2421,13 +2424,13 @@ CNCNet 客户端的界面由 WebView2 渲染，需要该运行时才能启动。
     <value>废土工业终端</value>
   </data>
   <data name="Client:UI:Theme.ConsoleName" xml:space="preserve">
-    <value>控制台终端</value>
+    <value>绿屏终端</value>
   </data>
   <data name="Client:UI:Theme.CyberpunkName" xml:space="preserve">
     <value>赛博朋克</value>
   </data>
   <data name="Client:UI:Theme.OrangeName" xml:space="preserve">
-    <value>活力橙</value>
+    <value>烈焰橙光</value>
   </data>
   <data name="Client:UI:Launch.ConfigErrorTitle" xml:space="preserve">
     <value>生成游戏配置出错</value>

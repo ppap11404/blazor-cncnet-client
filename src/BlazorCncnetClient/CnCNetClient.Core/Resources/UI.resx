@@ -2368,6 +2368,9 @@ Open the official download page to install it now? (Windows 11 usually ships wit
   <data name="Client:UI:Startup.DispatcherNotInitialized" xml:space="preserve">
     <value>InfiniFrameDispatcher has not been initialized (call Initialize on the UI thread).</value>
   </data>
+  <data name="Client:UI:Theme.AfterfallName" xml:space="preserve">
+    <value>Afterfall</value>
+  </data>
   <data name="Client:UI:Theme.MenuName" xml:space="preserve">
     <value>Cyan HUD</value>
   </data>

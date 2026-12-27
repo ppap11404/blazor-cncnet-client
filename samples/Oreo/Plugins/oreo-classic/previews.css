@@ -1,0 +1,21 @@
+/* Keep both classic previews available even when another theme is active. */
+.skin-mini:is([data-skin=oreo-ra2],[data-skin=oreo-yr]) {
+  --ink:#ffcf40;--base:#282526;--hot:#c30000;
+  background:linear-gradient(110deg,#bbb,#222,#958986) }
+.skin-mini:is([data-skin=oreo-ra2],[data-skin=oreo-yr])::before {
+  content:"2";display:grid;place-items:center;inset:5% 26% 7% 3%;border-radius:18%;
+  background:repeating-radial-gradient(circle,#790704 0 1px,transparent 1px 5px),radial-gradient(#a40804,#140000);
+  color:#ffdf7c;font:900 1em/1 Arial,sans-serif;text-shadow:0 1px 2px #000 }
+.skin-mini[data-skin=oreo-yr]::before {content:"YR";font-style:italic}
+.skin-mini:is([data-skin=oreo-ra2],[data-skin=oreo-yr])::after {
+  inset:5% 2% 5% 77%;background:linear-gradient(90deg,#d65b00,#ffe56b,#be1704) center top/82% 25% no-repeat,
+    repeating-linear-gradient(#878686 0 3%,#be1207 3% 8%,#230606 8% 10%) center bottom/100% 66% no-repeat }
+.icon-sel-btn .skin-mini:is([data-skin=oreo-ra2],[data-skin=oreo-yr])::before {font-size:9px}
+
+.skin-mini[data-skin=oreo-yr] {--ink:#eccbff;--base:#281732;--hot:#a649c9}
+.skin-mini[data-skin=oreo-yr]::before {
+  color:#f8e8ff;
+  background:repeating-radial-gradient(circle,#823198 0 1px,transparent 1px 5px),radial-gradient(#74269b,#160922) }
+.skin-mini[data-skin=oreo-yr]::after {
+  background:linear-gradient(90deg,#6925a4,#f8bdff,#75167d) center top/82% 25% no-repeat,
+    repeating-linear-gradient(#bab0bc 0 3%,#953da1 3% 8%,#20082b 8% 10%) center bottom/100% 66% no-repeat }

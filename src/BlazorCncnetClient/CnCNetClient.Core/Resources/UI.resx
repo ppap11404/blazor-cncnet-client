@@ -109,7 +109,7 @@ They interfere with the game/mod and must be removed before the client can start
     <value>Messages</value>
   </data>
   <data name="Client:UI:TopBar.Settings" xml:space="preserve">
-    <value>Options</value>
+    <value>Settings</value>
   </data>
   <data name="Client:UI:TopBar.Logout" xml:space="preserve">
     <value>Log out</value>

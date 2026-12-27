@@ -1,3 +1,4 @@
+using BlazorCncnetClient.Infrastructure;
 using System.Globalization;
 using CnCNetClient.Contracts;
 using CnCNetClient.Core;
@@ -5,20 +6,61 @@ using CnCNetClient.Core.I18N;
 
 namespace Vera20k.Renderer;
 
-internal sealed class ClientSettingsDraft(RendererProfile profile, IClientConfiguration configuration)
+internal sealed class ClientSettingsDraft(RendererProfile profile, IClientConfiguration configuration) : ISettingsPageExtension
 {
     internal const string Auto = "auto";
+    internal static readonly string[] FrameLimits = ["60", "90", "120", "144", "165", "240", "0"];
+    internal string FrameLimit
+    {
+        get => Get("FrameLimit");
+        set => Set("FrameLimit", FrameLimits.Contains(value) ? value : "0");
+    }
     internal static readonly string[] Resolutions =
         [Auto, "800x600", "1024x768", "1280x720", "1366x768", "1600x900", "1920x1080", "1920x1200", "2560x1440", "2560x1600", "3440x1440", "3840x2160"];
 
     private static readonly (string Section, string Key, string Default)[] GameSettings =
     [
         ("VERA", "GraphicsAPI", RendererProfile.Vulkan), ("VERA", "GameResolution", Auto),
+        ("VERA", "FrameLimit", "0"),
         ("VERA", "FullScreen", "no"), ("VERA", "VSync", "yes"),
         ("VERA", "PerformanceStats", "no"), ("VERA", "MouseWheelZoom", "no"),
         ("VERA", "Language", "zh-CN"), ("Options", "Difficulty", "1"),
         ("VERA", "HouseColorStrength", "1"), ("VERA", "BuildingProductionQueue", "no"),
     ];
+
+    // The client reads these from RA2MD.ini, while Oreo reads its own live profile.
+    private static readonly (string Section, string Key, string Default)[] OreoRanges =
+    [
+        ("Audio", "SoundVolume", ""), ("Audio", "VoiceVolume", ""),
+        ("Audio", "ScoreVolume", ""), ("Options", "ScrollRate", ""),
+    ];
+
+    public bool ShowSection(string section, bool available) => !Enabled || section switch
+    {
+        "components" => IsOreo && available,
+        "update" => !IsOreo || available,
+        _ => true,
+    };
+
+    public void Load(IDictionary<string, object> initialValues)
+    {
+        Open();
+        if (!Ready) return;
+        if (Chinese && File.Exists(profile.TranslationPath))
+            Translation.Instance.AppendValuesFromIniFile(profile.TranslationPath);
+        if (!IsOreo) return;
+        foreach (var (_, key, _) in OreoRanges)
+        {
+            if (key == "ScrollRate")
+            {
+                if (int.TryParse(Get(key), out int rate))
+                    initialValues["scrollRate"] = Math.Clamp(rate, 1, 8);
+            }
+            else if (double.TryParse(Get(key), NumberStyles.Float, CultureInfo.InvariantCulture, out double volume)
+                     && double.IsFinite(volume))
+                initialValues[char.ToLowerInvariant(key[0]) + key[1..]] = Math.Clamp(volume, 0, 1);
+        }
+    }
 
     private Dictionary<string, string>? _saved;
     private Dictionary<string, string> _values = [];
@@ -30,7 +72,14 @@ internal sealed class ClientSettingsDraft(RendererProfile profile, IClientConfig
     internal string Resolution => _values["GameResolution"];
     internal string? Error { get; private set; }
 
+    internal bool IsOreo => IsOreoGame(configuration);
+
+    private static bool IsOreoGame(IClientConfiguration configuration) =>
+        string.Equals(configuration.LocalGame, "OREO", StringComparison.OrdinalIgnoreCase)
+        && string.Equals(Path.GetFileName(configuration.GetGameExecutableName()), "Oreo.exe", StringComparison.OrdinalIgnoreCase);
+
     internal static bool IsVeraGame(IClientConfiguration configuration) =>
+        IsOreoGame(configuration) ||
         string.Equals(Path.GetFileName(configuration.GetGameExecutableName()), "vera20k.exe", StringComparison.OrdinalIgnoreCase);
 
     internal static bool Chinese => (UIStrings.Culture ?? CultureInfo.CurrentUICulture).TwoLetterISOLanguageName == "zh";
@@ -43,7 +92,8 @@ internal sealed class ClientSettingsDraft(RendererProfile profile, IClientConfig
 
         try
         {
-            _values = profile.ReadSettings(GameSettings);
+            _values = profile.ReadSettings(IsOreo ? GameSettings.Concat(OreoRanges) : GameSettings);
+            FrameLimit = Get("FrameLimit");
             _values["GraphicsAPI"] = RendererProfile.Normalize(_values["GraphicsAPI"]);
             _values["GameResolution"] = ParseResolution(_values["GameResolution"], out var w, out var h) ? $"{w}x{h}" : Auto;
             foreach (string key in new[] { "FullScreen", "VSync", "PerformanceStats", "MouseWheelZoom", "BuildingProductionQueue" })
@@ -66,7 +116,7 @@ internal sealed class ClientSettingsDraft(RendererProfile profile, IClientConfig
     internal bool Flag(string key) => _values[key].Trim().ToLowerInvariant() is "yes" or "true" or "1" or "on";
     internal void SetFlag(string key, bool value) => Set(key, value ? "yes" : "no");
 
-    internal void Save()
+    public void Save(IReadOnlyDictionary<string, object> changes)
     {
         if (_saved is not { } saved)
             return;
@@ -74,6 +124,12 @@ internal sealed class ClientSettingsDraft(RendererProfile profile, IClientConfig
         var ini = UserINISettings.Instance;
         var updates = GameSettings.Where(setting => saved[setting.Key] != _values[setting.Key])
             .Select(setting => (setting.Section, setting.Key, Value: _values[setting.Key])).ToList();
+        if (IsOreo)
+        {
+            foreach (var (section, key, _) in OreoRanges)
+                if (changes.TryGetValue(char.ToLowerInvariant(key[0]) + key[1..], out var value))
+                    updates.Add((section, key, Convert.ToString(value, CultureInfo.InvariantCulture)!));
+        }
         // This is the engine's client-owned resolution key. An Auto selection must also clear an old override.
         if (updates.All(update => update.Key != "GameResolution"))
             updates.Add(("VERA", "GameResolution", Resolution));
@@ -90,7 +146,8 @@ internal sealed class ClientSettingsDraft(RendererProfile profile, IClientConfig
         }
 
         ini.StopMusicOnMenu.Value = !GameMusic;
-        ini.GameSpeed.Value = GameSpeed;
+        if (GameSpeed != Math.Clamp(ini.GameSpeed.Value, 1, 5))
+            ini.GameSpeed.Value = GameSpeed;
         if (ParseResolution(Resolution, out var width, out var height))
         {
             ini.IngameScreenWidth.Value = width;

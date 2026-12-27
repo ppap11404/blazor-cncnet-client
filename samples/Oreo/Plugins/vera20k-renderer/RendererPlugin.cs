@@ -1,3 +1,4 @@
+using BlazorCncnetClient.Infrastructure;
 using CnCNetClient.Plugin.Abstractions;
 using CnCNetClient.Contracts;
 using CnCNetClient.Core;
@@ -17,6 +18,8 @@ public sealed class RendererPlugin : ICncNetPlugin
         var directory = context.PluginDirectory;
         context.Services.AddSingleton(_ => new RendererProfile(directory));
         context.Services.AddScoped<ClientSettingsDraft>();
+        if (OperatingSystem.IsWindows())
+            context.Services.AddScoped<ISettingsPageExtension>(sp => sp.GetRequiredService<ClientSettingsDraft>());
     }
 
     public void RegisterUi(IPluginUiRegistrar ui)

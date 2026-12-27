@@ -107,7 +107,7 @@
     <value>私信</value>
   </data>
   <data name="Client:UI:TopBar.Settings" xml:space="preserve">
-    <value>选项</value>
+    <value>设置</value>
   </data>
   <data name="Client:UI:TopBar.Logout" xml:space="preserve">
     <value>登出</value>

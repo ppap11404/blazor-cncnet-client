@@ -13,7 +13,6 @@
     <Reference Include="CnCNetClient.Tools" HintPath="$(CncNetClientDir)/CnCNetClient.Tools.dll" Private="false" />
     <Content Include="plugin.ini" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="renderer.css" CopyToOutputDirectory="PreserveNewest" />
-    <Content Include="settings.js" CopyToOutputDirectory="PreserveNewest" />
     <Content Include="settings.zh-CN.ini" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

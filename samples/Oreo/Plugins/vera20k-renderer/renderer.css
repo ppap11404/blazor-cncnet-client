@@ -14,7 +14,16 @@
     [data-setting="VERA:CustomEndGameScore"],
     [data-setting="VERA:CustomEndGameMovie"],
     [data-setting="VERA:HdMapPreviews"]
-),
-.settings .set-nav-item[data-vera-hidden-tab] {
+) {
+    display: none;
+}
+
+/* Only Oreo lacks these legacy client handlers. Leave other mod profiles intact. */
+.settings:has([data-oreo]) .set-panel > :is(
+    [data-setting="Options:DoubleTapInterval"],
+    [data-setting="Options:AutoRemoveUnderscoresFromName"],
+    [data-setting="MultiPlayer:SteamIntegration"],
+    [data-setting="MultiPlayer:DiscordIntegration"]
+) {
     display: none;
 }

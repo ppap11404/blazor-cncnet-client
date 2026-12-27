@@ -20,6 +20,23 @@
             </select>
         </div>
     </div>
+    @if (Draft.IsOreo)
+    {
+        <div class="set-row" data-setting="VERA:FrameLimit">
+            <div class="set-info">
+                <label class="set-name" for="oreo-frame-limit">@Text("战场帧率上限", "Battlefield FPS limit")</label>
+                <span class="set-hint">@Text("不改变游戏速度。开启垂直同步时仍受显示器刷新率限制。", "Game speed is unchanged. VSync still follows the display refresh rate.")</span>
+            </div>
+            <div class="set-ctl">
+                <select id="oreo-frame-limit" class="set-select" @bind="Draft.FrameLimit">
+                    @foreach (var fps in FrameLimits)
+                    {
+                        <option value="@fps">@(fps == "0" ? Text("无限制", "Unlimited") : $"{fps} FPS")</option>
+                    }
+                </select>
+            </div>
+        </div>
+    }
     @foreach (var (key, chinese, english) in Toggles)
     {
         var id = $"vera-display-{key}";

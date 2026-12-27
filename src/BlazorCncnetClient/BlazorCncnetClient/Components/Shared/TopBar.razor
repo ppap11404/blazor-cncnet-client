@@ -29,7 +29,7 @@
         <button type="button" class="hm" @onclick="GoSkirmish">@UiText.T("TopBar.Skirmish", "Skirmish")<span class="hm-key">F2</span></button>
         <button type="button" class="hm" @onclick="GoOnlineLobby">@UiText.T("TopBar.OnlineLobby", "CnCNet Lobby")<span class="hm-key">F3</span></button>
         <button type="button" class="hm" @onclick="GoPM">@UiText.T("TopBar.Pm", "Messages")<span class="hm-key">F4</span>@if (_pmUnread > 0){<span class="hm-badge">@(_pmUnread > 99 ? "99+" : _pmUnread.ToString())</span>}</button>
-        <button type="button" class="hm" @onclick="GoSettings">@UiText.T("TopBar.Settings", "Options")<span class="hm-key">F12</span></button>
+        <button type="button" class="hm" @onclick="GoSettings">@UiText.T("TopBar.Settings", "Settings")<span class="hm-key">F12</span></button>
         @if (_isConnected)
         {
             <button type="button" class="hm hm-out" @onclick="OnLogout">@UiText.T("TopBar.Logout", "Log out")</button>
@@ -168,7 +168,7 @@
         Nav.NavigateTo("/online/lobby");
     }
 
-    /// <summary>全局快捷键（原版 TopBar 键盘监听）：F2 遭遇战 / F3 CnCNet 大厅 / F4 私信 / F12 选项。</summary>
+    /// <summary>全局快捷键（原版 TopBar 键盘监听）：F2 遭遇战 / F3 CnCNet 大厅 / F4 私信 / F12 设置。</summary>
     [JSInvokable]
     public Task OnTopBarHotKey(int key)
     {

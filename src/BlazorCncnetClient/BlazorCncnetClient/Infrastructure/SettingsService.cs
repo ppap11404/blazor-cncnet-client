@@ -55,3 +55,11 @@ public sealed class SettingsService : IDisposable
 
     public void Dispose() => _exitNotifier.ApplicationExiting -= OnApplicationExiting;
 }
+
+/// <summary>可选的设置页插件。初始值不进入修改草稿，只有点击保存时才提交改动。</summary>
+public interface ISettingsPageExtension
+{
+    void Load(IDictionary<string, object> initialValues);
+    bool ShowSection(string section, bool available);
+    void Save(IReadOnlyDictionary<string, object> changes);
+}

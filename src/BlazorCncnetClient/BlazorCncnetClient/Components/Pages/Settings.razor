@@ -10,6 +10,7 @@
 @using BlazorCncnetClient.Infrastructure.Theme
 @using Microsoft.Extensions.Logging
 @inject SettingsService SettingsSvc
+@inject IEnumerable<ISettingsPageExtension> PageExtensions
 @inject UiSoundService UiSound
 @inject ILobbyService LobbySvc
 @inject GameCollection GameCollection
@@ -44,7 +45,7 @@
         <nav class="set-nav item-in">
             @foreach (var s in Sections)
             {
-                <button class="set-nav-item @(s.Key == Active ? "active" : "")" @onclick="() => Active = s.Key">
+                <button data-section="@s.Key" class="set-nav-item @(s.Key == Active ? "active" : "")" @onclick="() => Active = s.Key">
                     <span class="set-nav-ic">@s.Icon</span>
                     <span class="set-nav-tx"><span class="cn">@Ui(SectionKey("Settings.Nav.", s.Key), s.En)</span></span>
                 </button>
@@ -94,7 +95,7 @@
 @code {
     private sealed record Section(string Key, string En, string Icon);
 
-    private static readonly Section[] Sections =
+    private Section[] Sections =
     [
         new("display", "DISPLAY", "▦"),
         new("audio", "AUDIO", "♪"),
@@ -112,6 +113,7 @@
 
     /// <summary>M 草稿：尚未提交的设置改动（对齐原版控件值先于 Save 落盘的语义）。</summary>
     private readonly Dictionary<string, object> _draft = new();
+    private readonly Dictionary<string, object> _initial = new();
     private bool _saving;
 
     private bool HasDraft => _draft.Count > 0;
@@ -121,6 +123,16 @@
         SettingsSvc.SettingsChanged += OnSettingsChanged;
         ThemeProvider.ThemeChanged += OnThemeChanged;
         TranslationSvc.LanguageChanged += OnLanguageChanged;
+        UpdateSvc.EnsureInitialized();
+        foreach (var plugin in PageExtensions)
+            plugin.Load(_initial);
+        bool Available(string key) => key switch
+        {
+            "components" => UpdateSvc.CustomComponents.Count > 0,
+            "update" => UpdateSvc.MirrorCount > 0,
+            _ => true
+        };
+        Sections = Sections.Where(s => PageExtensions.All(p => p.ShowSection(s.Key, Available(s.Key)))).ToArray();
         // r9-1：支持 /settings?tab=update 直达指定分区（主菜单更新状态链接跳转）
         var query = Nav.ToAbsoluteUri(Nav.Uri).Query;
         int tabIdx = query.IndexOf("tab=", StringComparison.OrdinalIgnoreCase);
@@ -131,7 +143,6 @@
                 Active = tab;
         }
         // M4.3：进入设置即尝试初始化更新服务（环境就绪时读取本地版本/镜像表）。
-        UpdateSvc.EnsureInitialized();
         UpdateSvc.StateChanged += OnUpdateStateChanged;
         // r9-5：组件面板订阅组件下载进度/完成事件。
         UpdateSvc.ComponentChanged += OnComponentChanged;
@@ -174,10 +185,10 @@
         => _draft.TryGetValue(key, out var v) && v is bool b ? b : fallback;
 
     private int GetInt(string key, int fallback)
-        => _draft.TryGetValue(key, out var v) && v is int i ? i : fallback;
+        => (_draft.TryGetValue(key, out var v) || _initial.TryGetValue(key, out v)) && v is int i ? i : fallback;
 
     private double GetDouble(string key, double fallback)
-        => _draft.TryGetValue(key, out var v) && v is double d ? d : fallback;
+        => (_draft.TryGetValue(key, out var v) || _initial.TryGetValue(key, out v)) && v is double d ? d : fallback;
 
     private string GetStr(string key, string fallback)
         => _draft.TryGetValue(key, out var v) && v is string s ? s : fallback;
@@ -663,6 +674,18 @@
         if (_saving)
             return;
 
+        try
+        {
+            foreach (var plugin in PageExtensions)
+                plugin.Save(_draft);
+        }
+        catch (Exception ex)
+        {
+            Logger.LogError(ex, "保存插件设置失败");
+            await JS.InvokeVoidAsync("cncnet.toast", Ui("Settings.SaveFailed", "Failed to save settings"), "err");
+            return;
+        }
+
         // 需要重启客户端才生效的项（原版 DisplayOptionsPanel.Save 的 restartRequired 语义）：
         // 与当前生效值比较，避免「改过又改回原值」也弹重启提示。
         bool restartRequired = false;
@@ -1131,7 +1154,7 @@
             <div class="set-ctl">
                 <input class="set-range" type="range" min="1" max="8" step="1"
                        value="@(GetInt("scrollRate", SettingsSvc.Ini.ScrollRate.Value))"
-                       @onchange="@(e => SetDraftInt("scrollRate", e))" />
+                       @oninput="@(e => SetDraftInt("scrollRate", e))" />
                 <span class="set-val">@GetInt("scrollRate", SettingsSvc.Ini.ScrollRate.Value)</span>
             </div>
         </div>

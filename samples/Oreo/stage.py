@@ -8,6 +8,7 @@ import subprocess
 
 HERE = Path(__file__).resolve().parent
 OPTIONAL = {"AsterRing", "TrellisFortress"}
+BUNDLED = ("PolarEcho.oreopak", "Nightwatch.oreopak", "SignalRun.oreopak")
 
 
 def copy(src, dst):
@@ -62,6 +63,35 @@ def render_assets(engine, game):
     copy(engine / "RenderAssets/Presets/moonlight.json", game / "oreo-render-preset.json")
 
 
+def stage_campaigns(game, player, books):
+    """Copy only explicitly distributed books. Never ship the authoring tools or player slots."""
+    runtime = (game / "OreoPlayer.exe").resolve()
+    copy(player, runtime)
+    folder = game / "Campaigns"
+    folder.mkdir()
+    identities = set()
+    for src in books:
+        target = folder / src.name
+        if (src.suffix.lower() != ".oreopak" or src.name.lower().startswith("installing-")
+                or target.exists()):
+            raise ValueError(f"Expected a distinct campaign file: {src}")
+        copy(src, target)
+        result = subprocess.run([str(runtime), "--campaign", src.name], cwd=game,
+                                input=b'{"op":"verify"}', stdout=subprocess.PIPE, timeout=120)
+        if result.returncode:
+            raise ValueError(f"Invalid campaign {src.name}: {result.stdout.decode('utf-8', 'replace')}")
+        info = json.loads(result.stdout)
+        identity = (info["id"], info["season"])
+        digest = hashlib.sha256()
+        with target.open("rb") as stream:
+            for block in iter(lambda: stream.read(1 << 20), b""):
+                digest.update(block)
+        if (info["protocol"] != 1 or info["mode"] != "solo" or identity in identities
+                or info["package"] != digest.hexdigest()):
+            raise ValueError(f"Duplicate or incompatible campaign {src.name}: {identity}")
+        identities.add(identity)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("install", type=Path, help="Clean Oreo-CnCNet content directory")
@@ -69,6 +99,9 @@ def main():
     parser.add_argument("output", type=Path, help="New directory outside the install")
     parser.add_argument("--standard", action="store_true", help="Separate two optional mods and omit legacy XNB")
     parser.add_argument("--exe", type=Path, help="Override Game/Oreo.exe with a fresh build")
+    parser.add_argument("--player", type=Path, help="Matching oreo-player build (default Game/OreoPlayer.exe)")
+    parser.add_argument("--campaign", action="append", type=Path,
+                        help="Include this .oreopak (repeatable). Replaces the list of bundled samples.")
     parser.add_argument("--data", type=Path, help="Local retail data for private testing only")
     parser.add_argument("--client", type=Path, help="Clean Windows self-contained client publish directory")
     args = parser.parse_args()
@@ -90,6 +123,10 @@ def main():
         target = out / "Extras/Game" if args.standard and mod in OPTIONAL else game
         tree(base / "Game/Mods" / mod, target / "Mods" / mod)
     copy(args.exe or base / "Game/Oreo.exe", game / "Oreo.exe")
+    books = args.campaign
+    if books is None:
+        books = [p for name in BUNDLED if (p := base / "Game/Campaigns" / name).is_file()]
+    stage_campaigns(game, args.player or base / "Game/OreoPlayer.exe", books)
     for filename in ["dxcompiler.dll", "LICENSE-DXC.txt", "LICENSE-GPL", "THIRD_PARTY_LICENSES.html"]:
         copy(base / "Game" / filename, game / filename)
     render_assets(engine, game)

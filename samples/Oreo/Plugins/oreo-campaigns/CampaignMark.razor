@@ -1,0 +1,23 @@
+@namespace Oreo.Campaigns
+@using Microsoft.AspNetCore.Components
+<svg class="oc-symbol" viewBox="0 0 64 64" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">
+    @if (Design == "power")
+    {
+        <path d="M10 52h44M14 49l3-17h10l3 17M35 49l2-26h9l3 26M38 30h8M18 39h8M12 24V13h11"/>
+        <path d="M31 6 17 23h10l-2 9 14-16H29Z" fill="currentColor" stroke-width="1"/>
+        <path d="M43 15c3-5 8-5 11-8" opacity=".6"/>
+    }
+    else if (Design == "polar")
+    {
+        <path d="m6 48 18-30 9 15 7-10 18 25H6Z"/>
+        <path d="m15 33 10-4 11 10-3-6m1 1 7-3 10 8M19 54h28"/>
+        <path d="M42 5v12m-6-6h12" stroke-width="2"/>
+        <circle cx="42" cy="11" r="2.5" fill="currentColor"/>
+    }
+    else
+    {
+        <path d="M10 33a22 22 0 1 1 44 0M17 32a15 15 0 1 1 30 0M24 31a8 8 0 1 1 16 0M31 30l-9 24 10-7 10 7-9-24M16 55h32"/>
+        <circle cx="32" cy="26" r="3" fill="currentColor"/>
+    }
+</svg>
+@code { [Parameter] public string Design { get; set; } = ""; }

@@ -1,0 +1,311 @@
+@namespace Oreo.Campaigns
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@using Microsoft.AspNetCore.Components.Forms
+
+@if (Library.Enabled)
+{
+    <button class="oc-entry" type="button" @onclick="Show">
+        <span class="oc-entry-icon" aria-hidden="true">◈</span>
+        <span><strong>Oreo 战役库</strong><small>剧情战役 · 继续进度 · 导入</small></span>
+        <span aria-hidden="true">›</span>
+    </button>
+    @if (!visible && error != null) { <small role="alert">@error</small> }
+    @if (visible)
+    {
+        <dialog id="oreo-campaigns" class="oc" aria-label="Oreo 战役库" data-playing="@(inGame || playingElsewhere ? "yes" : "no")">
+            <div class="oc-shell">
+                <header class="oc-header">
+                    <div class="oc-brand">
+                        <svg width="32" height="32" viewBox="0 0 36 36" aria-hidden="true">
+                            <path d="M4 24A15 15 0 0 1 24 4M32 12A15 15 0 0 1 12 32" fill="none" stroke="currentColor" stroke-width="2"/>
+                            <path d="M1 35 17 15 29 6 21 20ZM15 11 17 16 24 17 17 20 15 26 13 20 7 17 13 16Z" fill="currentColor"/>
+                        </svg>
+                        <span>OREO</span><b>战役</b>
+                    </div>
+                    <div class="oc-switch">
+                        <button class="active" aria-current="page">剧情战役</button>
+                        <button id="oc-classic" @onclick="Classic" disabled="@(busy || playingElsewhere)">经典任务</button>
+                    </div>
+                    <button class="oc-back" id="oc-back" @onclick="Back" disabled="@(busy || playingElsewhere)">←　返回主菜单</button>
+                </header>
+                <div class="oc-layout">
+                    <aside class="oc-rail">
+                        <header><h2>战役库 <span>@Number(Library.Books.Count)</span></h2>
+                            <button id="oc-refresh" title="刷新战役库" aria-label="刷新战役库" disabled="@Locked" @onclick="() => Work(() => Scan(null))">↻</button>
+                        </header>
+                        <div class="oc-books">
+                            @foreach (var book in Library.Books)
+                            {
+                                <button class="oc-book @ThemeClass(book.Info.Id) @(current == book ? "selected" : "")" data-campaign="@book.Info.Id"
+                                        @onclick="() => Work(() => Choose(book))" disabled="@Locked" aria-pressed="@(current == book ? "true" : "false")">
+                                    <CampaignMark Design="@ThemeClass(book.Info.Id)" />
+                                    <span><b>@book.Info.Title</b><small>@book.Info.Stages 章　·　单人</small></span>
+                                    <i aria-hidden="true">›</i>
+                                </button>
+                            }
+                            @if (Library.Issues.Count > 0)
+                            {
+                                <details class="oc-issues">
+                                    <summary>未载入 @Library.Issues.Count 个文件</summary>
+                                    @foreach (string issue in Library.Issues) { <p>@issue</p> }
+                                </details>
+                            }
+                        </div>
+                        <label class="oc-import" for="oc-file" aria-disabled="@(Locked ? "true" : "false")">
+                            <b>＋　导入战役</b>
+                            <small>点击选择或拖入 .oreopak</small>
+                            <InputFile @key="fileKey" id="oc-file" OnChange="Import" accept=".oreopak" disabled="@Locked"/>
+                        </label>
+                    </aside>
+                    <section class="oc-main" aria-busy="@(busy ? "true" : "false")">
+                        @if (current is { Info: var info })
+                        {
+                            <header class="oc-hero @ThemeClass(info.Id)">
+                                @if (art is not null) { <img src="@art" class="oc-cover" alt="" /> }
+                                else { <div class="oc-graphic"><CampaignMark Design="@ThemeClass(info.Id)" /></div> }
+                                <div class="oc-copy">
+                                    <div class="oc-kicker">
+                                        <span>单人战役</span>
+                                        @if (info.Author.Length > 0) { <span>@info.Author</span> }
+                                        <span>@info.Edition</span>
+                                    </div>
+                                    <h1 title="@info.Title">@info.Title</h1>
+                                    <p title="@info.Subtitle">@info.Subtitle</p>
+                                </div>
+                            </header>
+                        }
+                        @if (error != null || message != null)
+                        {
+                            <div class="oc-flash @(error != null ? "warn" : "")" role="status">
+                                <span>@(error ?? message)</span>
+                                <button title="关闭" aria-label="关闭提示" @onclick="() => { error = message = null; }">×</button>
+                            </div>
+                        }
+                        @if (details is { } d && current is { } bookOpen)
+                        {
+                            <nav class="oc-tabs" aria-label="战役功能">
+                                <button class="@(panel == "missions" ? "active" : "")" data-panel="missions" @onclick='() => Tab("missions")' disabled="@Locked">章节</button>
+                                @if (Progress is { Items.Length: > 0 })
+                                {
+                                    <button class="@(panel == "shop" ? "active" : "")" data-panel="shop" @onclick='() => Tab("shop")' disabled="@Locked">补给站</button>
+                                }
+                                <button class="@(panel == "record" ? "active" : "")" data-panel="record" @onclick='() => Tab("record")' disabled="@Locked">行动记录</button>
+                                <button class="@(panel == "slots" ? "active" : "")" data-panel="slots" @onclick='() => Tab("slots")' disabled="@Locked">
+                                    进度管理 <small>@Number(SlotIndex(d.Slot))</small>
+                                </button>
+                                @if (Progress is { } p) { <span class="oc-wallet">补给 <b>@p.Credits</b></span> }
+                            </nav>
+                            @if (panel == "slots" || Progress is null)
+                            {
+                                <section class="oc-body oc-saves">
+                                    <h3>选择进度</h3>
+                                    <p>每个档位独立记录通关、剧情选择和补给。战役结算后自动保存。</p>
+                                    <div class="oc-slot-grid">
+                                        @foreach (var slot in d.Slots)
+                                        {
+                                            <button class="oc-slot @(slot.Slot == d.Slot ? "selected" : "")" data-slot="@slot.Slot"
+                                                disabled="@(Locked || slot.Error is not null)" @onclick="() => SelectSlot(slot.Slot)">
+                                                <span>档位 @Number(SlotIndex(slot.Slot))<em>@(slot.Slot == d.Slot ? "当前" : "")</em></span>
+                                                @if (slot.Error is not null)
+                                                {
+                                                    <strong>暂不可读</strong><small>@PlayerChannel.Explain(slot.Error)</small>
+                                                }
+                                                else
+                                                {
+                                                    <strong>@(slot.Empty ? "新的开始" : slot.Title)</strong>
+                                                    <small>@(slot.Running ? "行动中" : slot.Difficulty)　·　@slot.Cleared / @slot.Total 章</small>
+                                                    <progress max="@slot.Total" value="@slot.Cleared"></progress>
+                                                }
+                                            </button>
+                                        }
+                                    </div>
+                                    <div class="oc-actions">
+                                        @if (Progress != null && d.Slots.Any(s => s.Slot == d.Slot && !s.Empty))
+                                        {
+                                            <button class="oc-secondary" id="oc-archive" @onclick='() => confirmation = "archive"' disabled="@Locked">备份并重开当前档</button>
+                                        }
+                                        @if (Progress != null && d.HasArchive)
+                                        {
+                                            <button class="oc-secondary" id="oc-restore" @onclick='() => confirmation = "restore"' disabled="@Locked">恢复重开前的进度</button>
+                                        }
+                                    </div>
+                                </section>
+                            }
+                            else if (panel == "record")
+                            {
+                                <section class="oc-body oc-record">
+                                    @if (Progress.Ending is { } ending)
+                                    {
+                                        <h3>已达成结局　@ending.Title</h3>
+                                    }
+                                    @if (Progress.Last is { } last)
+                                    {
+                                        <h3>@Progress.NameOf(last.Stage)　·　@Outcome(last.Outcome)</h3>
+                                        @if (last.FirstClear && last.Reward > 0) { <p>首次通关，获得 @last.Reward 补给。</p> }
+                                        else if (last.FirstClear) { <p>首次通关，进度已保存。</p> }
+                                        else if (last.Outcome == "won") { <p>重演成功，首次通关奖励不会重复发放。</p> }
+                                        else if (last.Outcome != "failed") { <p>已保留此前的进度，可重新挑战。</p> }
+                                        @if (last.Outcome == "failed") { <p>@PlayerChannel.Explain(last.Reason)</p> }
+                                    }
+                                    else { <h3>还没有行动记录</h3><p>首次行动后，这里会记录任务结果和影响后续章节的决定。</p> }
+                                    @if (Progress.Story.Count > 0 && Progress.Last != null)
+                                    {
+                                        <div class="oc-facts">
+                                            @foreach (var pair in Progress.Story)
+                                            {
+                                                <div><span>@Progress.VariableName(pair.Key)</span><b>@Display(pair.Value)</b></div>
+                                            }
+                                        </div>
+                                    }
+                                    <div class="oc-metadata">
+                                        <strong>@bookOpen.Info.Title</strong>　@bookOpen.Info.Edition　·　存档版本 @bookOpen.Info.Season
+                                        <p>@bookOpen.Info.Subtitle</p>
+                                        <small>@(bookOpen.Info.Publication.Requirements is { Length: >0 } req ? req : "需要本地游戏资源")　·　OreoPlayer 协议 @Math.Max(1,bookOpen.Info.Publication.MinPlayer)</small>
+                                    </div>
+                                </section>
+                            }
+                            else if (panel == "shop")
+                            {
+                                <section class="oc-body oc-store">
+                                    @foreach (var item in Progress.Items)
+                                    {
+                                        <div class="oc-item">
+                                            <div><strong>@item.Title</strong><em>@(item.Kind == "gear" ? "装备" : "升级")</em>
+                                            <p>@item.Description</p></div>
+                                            @if (!item.Owned)
+                                            {
+                                                <button class="oc-secondary" disabled="@(!item.CanBuy || Locked)" data-buy="@item.Id" @onclick='() => Change("buy", item.Id)'>
+                                                    @(item.Unlocked ? $"{item.Cost} 补给" : "未解锁")
+                                                </button>
+                                            }
+                                            else if (item.Kind == "gear")
+                                            {
+                                                <button class="oc-secondary" disabled="@Locked" data-equip="@item.Id"
+                                                    @onclick='() => item.Equipped ? Change("unequip") : Change("equip", item.Id)'>@(item.Equipped ? "卸下" : "装备")</button>
+                                            }
+                                            else { <em>已生效</em> }
+                                        </div>
+                                    }
+                                </section>
+                            }
+                            else if (Mission is { } mission)
+                            {
+                                <div class="oc-missions">
+                                    <section class="oc-route">
+                                        <h3>章节进度 <span>@Progress.Cleared / @bookOpen.Info.Stages</span></h3>
+                                        @foreach (var (stage, index) in Progress.Stages.Select((v,i) => (v,i)))
+                                        {
+                                            <button class="oc-stage @(mission.Id == stage.Id ? "selected" : "") @(!stage.Unlocked ? "locked" : "")"
+                                                    data-stage="@stage.Id" disabled="@Locked" @onclick="() => SelectStage(stage)">
+                                                <span class="oc-step">@Number(index+1)</span>
+                                                <span><small>@(stage.Volume.Length>0 ? stage.Volume : "行动")　·　@(stage.Completed ? "已完成" : stage.Unlocked ? "已开放" : "未解锁")</small><b>@stage.Title</b></span>
+                                                <i>@(stage.Completed ? "✓" : stage.Unlocked ? "›" : "−")</i>
+                                            </button>
+                                        }
+                                    </section>
+                                    <section class="oc-brief" @key="mission.Id">
+                                        <div class="oc-label">
+                                            <h3>任务目标</h3>
+                                            @if (mission.Reward > 0) { <span>@(mission.Completed ? "已领取" : "首通")　＋@mission.Reward 补给</span> }
+                                        </div>
+                                        <strong>@mission.Objective</strong>
+                                        @if (mission.Unlocked)
+                                        {
+                                            <p>@mission.Briefing</p>
+                                            <h3>难度</h3>
+                                            <div class="oc-levels">
+                                                @foreach (var level in Progress.Difficulties)
+                                                {
+                                                    <button data-level="@level.Id" class="@(level.Id == Progress.Difficulty ? "selected" : "")"
+                                                        disabled="@Locked" @onclick='() => Change("difficulty",level.Id)'>@level.Title</button>
+                                                }
+                                            </div>
+                                            <small>@Progress.Difficulties.FirstOrDefault(v => v.Id == Progress.Difficulty)?.Description</small>
+                                        }
+                                        else
+                                        {
+                                            <h3>解锁条件</h3>
+                                            @foreach (var prerequisite in mission.Requires) { <p>完成「@Progress.NameOf(prerequisite)」</p> }
+                                            @foreach (var condition in mission.When) { <p>@Progress.VariableName(condition.Key) @Relation(condition.Op) @Display(condition.Value)</p> }
+                                            <button class="oc-secondary" @onclick="() => selectedStage = Progress.Stage">回到当前章节</button>
+                                        }
+                                    </section>
+                                </div>
+                            }
+                            <footer class="oc-footer">
+                                @if (Progress is { } state)
+                                {
+                                    bool previewLocked = panel == "missions" && Mission?.Unlocked == false;
+                                    bool offerNext = !previewLocked && state.CanAdvance && state.Next is not null;
+                                    <div>
+                                        <span>档位 @Number(SlotIndex(d.Slot))　·　@state.Selected.Title</span>
+                                        @if (state.Ending is { } fin) { <b>结局　@fin.Title</b> }
+                                        else if (state.Last is { } receipt && receipt.Stage == state.Stage)
+                                        {
+                                            <b>@Outcome(receipt.Outcome) @(receipt.FirstClear && receipt.Reward > 0 ? $"　＋{receipt.Reward} 补给" : "")</b>
+                                        }
+                                        else if (state.Last is not null) { <b>@(state.Selected.Completed ? "已完成，可重演" : "已解锁，等待部署")</b> }
+                                        else { <b>@(d.Slots.First(s => s.Slot == d.Slot).Empty ? "尚未开始" : "进度已保存")</b> }
+                                    </div>
+                                    <div class="oc-actions">
+                                        <button class="@(offerNext ? "oc-secondary" : "oc-primary")" id="oc-launch" disabled="@(Locked || !state.CanPlay || previewLocked)"
+                                            @onclick="Launch">
+                                            @(previewLocked ? "尚未解锁" : state.PlayLabel)@if (!offerNext && !previewLocked) { <span>　→</span> }
+                                        </button>
+                                        @if (offerNext)
+                                        {
+                                            <button class="oc-primary" id="oc-next" title="@state.NameOf(state.Next!)" disabled="@Locked" @onclick='() => Change("next")'>下一章　<span>→</span></button>
+                                        }
+                                    </div>
+                                }
+                                else { <p>请选择可用档位，原有进度不会被覆盖。</p> }
+                            </footer>
+                        }
+                        else if (!busy)
+                        {
+                            <div class="oc-empty">
+                                <h2>@(current == null ? "导入你的第一部战役" : "无法加载战役进度")</h2>
+                                <p>选择本地 .oreopak 文件，或将战役包放入 Game/Campaigns 后刷新。</p>
+                                <button class="oc-secondary" @onclick="Classic">打开经典任务</button>
+                            </div>
+                        }
+                    </section>
+                </div>
+                @if (busy || inGame || playingElsewhere)
+                {
+                    <div class="oc-loading" role="status">
+                        <div><b>@(inGame || playingElsewhere ? "行动进行中" : "正在读取战役")</b>
+                        @if (inGame || playingElsewhere) { <small>退出战场后将自动结算并返回这里。</small> }</div>
+                    </div>
+                }
+                @if (pending != null || confirmation != null)
+                {
+                    <div class="oc-shade">
+                        <section class="oc-prompt" role="alertdialog" aria-modal="true">
+                            @if (pending is { } update)
+                            {
+                                <h2>更新《@update.Info.Title》</h2>
+                                <p>@update.Replaces?.Info.Edition　→　@update.Info.Edition</p>
+                                <p>保留现有进度，并将旧包备份到 UserData/Campaigns/Packages。</p>
+                            }
+                            else if (confirmation == "archive")
+                            {
+                                <h2>备份并重开档位 @Number(SlotIndex(details!.Slot))</h2>
+                                <p>本档将从第一章重新开始，可以恢复重开前的进度。其他档位不受影响。</p>
+                            }
+                            else
+                            {
+                                <h2>恢复上次重开前的进度</h2><p>当前进度会另存到该档位的 History 目录。</p>
+                            }
+                            <div class="oc-actions">
+                                <button class="oc-secondary" id="oc-cancel" @onclick="CancelPrompt">取消</button>
+                                <button class="oc-primary" id="oc-confirm" @onclick="() => pending != null ? Work(Commit) : Change(confirmation!)">确认</button>
+                            </div>
+                        </section>
+                    </div>
+                }
+            </div>
+        </dialog>
+    }
+}

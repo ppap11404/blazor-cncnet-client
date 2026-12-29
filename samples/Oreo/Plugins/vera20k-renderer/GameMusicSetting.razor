@@ -6,6 +6,21 @@
 
 @if (Draft.Ready)
 {
+    @if (Draft.IsOreo)
+    {
+        <div class="set-row" data-setting="VERA:InGameMusic">
+            <div class="set-info">
+                <label class="set-name" for="oreo-battle-music">@Text("战场音乐", "Battle music")</label>
+                <span class="set-hint">@Text("不影响剧情对白和房间里的背景音乐。", "Independent of dialogue and game room music.")</span>
+            </div>
+            <div class="set-ctl">
+                <label class="set-toggle">
+                    <input id="oreo-battle-music" type="checkbox" checked="@Draft.Flag("InGameMusic")" @onchange="SetBattleMusic" />
+                    <span class="tk"></span>
+                </label>
+            </div>
+        </div>
+    }
     <div class="set-row" data-setting="VERA:GameRoomMusic">
         <div class="set-info">
             <label class="set-name" for="vera-game-room-music">@Text("房间背景音乐", "Game room music")</label>
@@ -21,5 +36,6 @@
 }
 
 @code {
+    private void SetBattleMusic(ChangeEventArgs e) => Draft.SetFlag("InGameMusic", e.Value is true);
     protected override void OnInitialized() => Draft.Open();
 }

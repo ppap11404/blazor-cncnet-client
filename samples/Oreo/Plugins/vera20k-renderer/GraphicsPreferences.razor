@@ -1,0 +1,94 @@
+@namespace Vera20k.Renderer
+@using Microsoft.AspNetCore.Components
+@using Microsoft.AspNetCore.Components.Web
+@inject ClientSettingsDraft Draft
+@using static Vera20k.Renderer.ClientSettingsDraft
+
+<div class="set-row oreo-presets" data-setting="VERA:Quality">
+    <div class="set-info">
+        <strong class="set-name">@Text("战场画质", "Battlefield quality")</strong>
+        <span class="set-hint">@Text("更改下方五项，保存后下局生效。保留开发者窗口中的预设。", "Apply five options below on next launch. Developer presets are preserved.")</span>
+    </div>
+    <div class="set-ctl">
+        @foreach (var p in Profiles)
+        {
+            <button type="button" class="oreo-preset" data-profile="@p.Id"
+                    aria-pressed="@(Active(p.Values) ? "true" : "false")"
+                    @onclick="() => Apply(p.Values)">@p.Name</button>
+        }
+    </div>
+</div>
+@foreach (var row in Choices)
+{
+    var id = "oreo-" + row.Key;
+    <div class="set-row" data-setting="@($"VERA:{row.Key}")">
+        <div class="set-info">
+            <label class="set-name" for="@id">@row.Name</label>
+            <span class="set-hint">@row.Hint</span>
+        </div>
+        <div class="set-ctl">
+            <select class="set-select" id="@id" value="@Draft.Get(row.Key)" @onchange="e => Change(row, e)">
+                @for (int index = 0; index < row.Values.Length; index++)
+                {
+                    <option value="@row.Values[index]">@row.Labels[index]</option>
+                }
+            </select>
+        </div>
+    </div>
+}
+@foreach (var flag in Switches)
+{
+    var id = "oreo-" + flag.Key;
+    <div class="set-row" data-setting="@($"VERA:{flag.Key}")">
+        <div class="set-info">
+            <label class="set-name" for="@id">@flag.Name</label>
+            <span class="set-hint">@flag.Hint</span>
+        </div>
+        <div class="set-ctl">
+            <label class="set-toggle">
+                <input id="@id" type="checkbox" checked="@Draft.Flag(flag.Key)" @onchange="e => Draft.SetFlag(flag.Key, e.Value is true)" />
+                <span class="tk"></span>
+            </label>
+        </div>
+    </div>
+}
+
+@code {
+    private record Choice(string Key, string Name, string Hint, string[] Values, string[] Labels);
+    private static string Follow => Text("跟随预设", "Use preset");
+    private static string Off => Text("关闭", "Off");
+    private static Choice[] Choices =>
+    [
+        new("Antialiasing", Text("抗锯齿", "Anti-aliasing"), Text("FXAA 更省性能，SMAA 更好地保留轮廓。", "FXAA is faster. SMAA preserves edges."),
+            ["0","1","2"], [Off, "FXAA", "SMAA 1×"]),
+        new("OreoVxl", Text("VXL 载具渲染", "Voxel rendering"), Text("精细模式平滑像素边缘。GPU 网格使用立体几何。", "Smooth pixel edges or render a GPU mesh."),
+            VoxelModes, [Follow, Text("原版", "Native"), Text("精细 2×", "Surface 2×"), Text("GPU 网格", "GPU mesh")]),
+        new("OreoWater", Text("水面质量", "Water"), Text("标准使用波纹，高级增加贴图与岸边反射。", "Ripples or detailed water with shore reflections."),
+            QualityLevels, [Follow, Off, Text("标准波纹", "Ripples"), Text("高级反射", "Reflective")]),
+        new("OreoLighting", Text("动态光照", "Dynamic lighting"), Text("动态日照占用自定义滤镜槽，剧情镜头优先。", "Sunlight occupies the filter slot. Story shots take priority."),
+            QualityLevels, [Follow, Off, Text("动画泛光", "Bloom"), Text("动态日照", "Sunlight")]),
+        new("OreoEffects", Text("环境滤镜", "Environment"), Text("精简保留半量飘雪，停用云层及天气滤镜。剧情字幕和调色始终保留。", "Reduced keeps half of the snow. Captions and story grading stay on."),
+            QualityLevels, [Follow, Off, Text("精简", "Reduced"), Text("完整", "Full")])
+    ];
+    private static (string Key, string Name, string Hint)[] Switches =>
+    [
+        ("HdArt", Text("高清替代素材", "HD artwork"), Text("有对应贴图时使用，缺失时保留原版。", "Use installed artwork when available.")),
+        ("OreoDx12Capture", Text("DX12 截图兼容", "DX12 capture compatibility"), Text("仅在 DirectX 12 下截图黑屏时开启，可能降低帧率。", "For black screenshots on DirectX 12 only. May reduce FPS."))
+    ];
+    private static (string Id, string Name, string[] Values)[] Profiles =>
+    [
+        ("preset", Text("预设", "Preset"), ["0", Auto, Auto, Auto, Auto]),
+        ("fast", Text("流畅", "Fast"), ["0", "native", "off", "off", "balanced"]),
+        ("balanced", Text("均衡", "Balanced"), ["1", "surface", "balanced", "balanced", "full"]),
+        ("high", Text("精细", "High"), ["2", "mesh", "full", "full", "full"])
+    ];
+    private bool Active(string[] values) => Choices.Select(c => Draft.Get(c.Key)).SequenceEqual(values);
+    private void Apply(string[] values)
+    {
+        foreach (var (row, value) in Choices.Zip(values)) Draft.Set(row.Key, value);
+    }
+    private void Change(Choice choice, ChangeEventArgs e)
+    {
+        if (e.Value is string value && choice.Values.Contains(value)) Draft.Set(choice.Key, value);
+    }
+}

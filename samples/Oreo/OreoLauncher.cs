@@ -31,9 +31,11 @@ class OreoLauncher {
             string game=Path.Combine(root,"Game");
             string exe=Path.Combine(app,"BlazorCncnetClient.exe");
             string temp=Path.Combine(root,"RuntimeTemp");
-            foreach(string f in new[]{exe,Path.Combine(game,"Oreo.exe"),Path.Combine(game,"Data","ra2md.mix"),
+            // Portable builds use Game/Data. Installed clients can point at an
+            // external retail directory in config.toml. The engine resolves it.
+            foreach(string f in new[]{exe,Path.Combine(game,"Oreo.exe"),
                 Path.Combine(root,"Resources","GameCollectionConfig.ini"),Path.Combine(game,"config.toml")})
-                if(!File.Exists(f)) throw new FileNotFoundException("请先完整解压测试包。缺少文件 " + f);
+                if(!File.Exists(f)) throw new FileNotFoundException("请检查 Oreo 安装目录，缺少文件 " + f);
             foreach(string dir in new[]{temp,Path.Combine(root,"Client"),Path.Combine(app,"logs")}) Directory.CreateDirectory(dir);
             Environment.SetEnvironmentVariable("TEMP",temp);
             Environment.SetEnvironmentVariable("TMP",temp);

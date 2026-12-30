@@ -28,6 +28,9 @@
     display: none;
 }
 
+/* The host tracks its own draft separately from the renderer plugin. */
+.settings:has(.oreo-unsaved) .set-bar-status:not(.has-draft) { visibility: hidden; }
+.settings .oreo-unsaved { display: block; padding: 8px; color: var(--accent, #69e4fa); }
 .settings .oreo-presets { flex-wrap: wrap; gap: 12px; }
 .settings .oreo-presets .set-ctl { display: flex; flex-wrap: wrap; gap: 4px; }
 .settings .oreo-preset {

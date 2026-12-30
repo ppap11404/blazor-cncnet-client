@@ -169,15 +169,18 @@ internal sealed class CampaignLibrary(string game, bool enabled)
         string file = pending.Replaces?.File ?? $"flow-{pending.Info.Id}-v{pending.Info.Season}.oreopak";
         string target = Path.Combine(folder, file);
         Regular(from);
-        // Exclude active games, including those supervised by another client.
-        string lockPath = Path.Combine(saves, "playing.lock");
-        if (File.Exists(lockPath)) Regular(lockPath);
-        using var lease = new FileStream(lockPath, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
-        if (OperatingSystem.IsWindows())
-        {
-            try { lease.Lock(0, 1); }
-            catch (IOException) { throw new IOException("战役正在运行或安装中，请稍后再试。"); }
-        }
+        // Confirmation may stay open while another client changes a slot.
+        // Use the player's lock order, then validate the latest state under
+        // both leases and keep the leases through the atomic replacement.
+        using var playing = Acquire(Path.Combine(saves, "playing.lock"));
+        string home = Path.Combine(saves, $"flow-{pending.Info.Id}-v{pending.Info.Season}");
+        EnsureDirectory(home);
+        using var writing = Acquire(Path.Combine(home, "write.lock"));
+        var verified = await player.Ask<CampaignInfo>(pending.TempName, new { op = "verify" },
+            cancel: token, timeoutSeconds: 180);
+        if (verified.Package != pending.Info.Package || verified.Id != pending.Info.Id ||
+            verified.Season != pending.Info.Season || verified.Mode != "solo" || verified.Protocol != 1)
+            throw new IOException("确认期间战役包已变动，请重新导入。");
         await CheckDigest(from, pending.Info.Package, token);
         if (pending.Replaces is { } old)
         {
@@ -190,6 +193,27 @@ internal sealed class CampaignLibrary(string game, bool enabled)
         }
         else File.Move(from, target);
         return file;
+    }
+
+    private static FileStream Acquire(string path)
+    {
+        if (File.Exists(path)) Regular(path);
+        var lease = new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.ReadWrite);
+        try
+        {
+            if (!OperatingSystem.IsMacOS()) lease.Lock(0, 1);
+            return lease;
+        }
+        catch (IOException e)
+        {
+            lease.Dispose();
+            throw new IOException("其他窗口正在玩战役、保存进度或安装，请稍后再试。", e);
+        }
+        catch
+        {
+            lease.Dispose();
+            throw;
+        }
     }
 
     private static async Task CheckDigest(string path, string expected, CancellationToken token)

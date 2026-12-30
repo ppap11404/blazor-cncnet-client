@@ -147,7 +147,14 @@ internal sealed class ClientSettingsDraft(RendererProfile profile, IClientConfig
     }
 
     internal string Get(string key) => _values[key];
-    internal void Set(string key, string value) => _values[key] = value;
+    internal event Action? PendingChanged;
+    internal bool Pending => IsOreo && _saved is { } saved && _values.Any(pair => saved[pair.Key] != pair.Value);
+    internal void Set(string key, string value)
+    {
+        bool before = Pending;
+        _values[key] = value;
+        if (before != Pending) PendingChanged?.Invoke();
+    }
     internal bool Flag(string key) => _values[key].Trim().ToLowerInvariant() is "yes" or "true" or "1" or "on";
     internal void SetFlag(string key, bool value) => Set(key, value ? "yes" : "no");
 
@@ -188,7 +195,9 @@ internal sealed class ClientSettingsDraft(RendererProfile profile, IClientConfig
             ini.IngameScreenWidth.Value = width;
             ini.IngameScreenHeight.Value = height;
         }
+        bool pending = Pending;
         _saved = new(_values);
+        if (pending) PendingChanged?.Invoke();
     }
 
     internal void Close()

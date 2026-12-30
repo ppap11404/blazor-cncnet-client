@@ -166,7 +166,8 @@ internal sealed class CampaignLibrary(string game, bool enabled)
     {
         EnsureLibrary();
         string from = Path.Combine(folder, pending.TempName);
-        string file = pending.Replaces?.File ?? $"flow-{pending.Info.Id}-v{pending.Info.Season}.oreopak";
+        string stable = $"flow-{pending.Info.Id}-v{pending.Info.Season}.oreopak";
+        string file = pending.Replaces?.File ?? stable;
         string target = Path.Combine(folder, file);
         Regular(from);
         // Confirmation may stay open while another client changes a slot.
@@ -189,7 +190,29 @@ internal sealed class CampaignLibrary(string game, bool enabled)
             string backup = Path.Combine(saves, "Packages");
             EnsureDirectory(backup);
             string copy = Path.Combine(backup, $"{old.Info.Package}-{Guid.NewGuid():N}.oreopak");
-            File.Replace(from, target, copy);
+            // A workshop export may have been installed manually under its
+            // content hash. The player treats that name as a checksum. Under
+            // both leases move the verified old package to a neutral name
+            // before replacement. No operation overwrites a name collision.
+            if (Path.GetFileNameWithoutExtension(file).Equals(old.Info.Package, StringComparison.OrdinalIgnoreCase))
+            {
+                string neutral = Path.Combine(folder, stable);
+                File.Move(target, neutral);
+                try { File.Replace(from, neutral, copy); }
+                catch
+                {
+                    // Restore the name only if the unchanged original is
+                    // still present. Never give a new edition the old hash.
+                    if (File.Exists(neutral) && !File.Exists(target))
+                    {
+                        await CheckDigest(neutral, old.Info.Package, CancellationToken.None);
+                        File.Move(neutral, target);
+                    }
+                    throw;
+                }
+                file = stable;
+            }
+            else File.Replace(from, target, copy);
         }
         else File.Move(from, target);
         return file;

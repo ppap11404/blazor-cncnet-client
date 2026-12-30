@@ -5,6 +5,10 @@
 @if (Draft.Enabled)
 {
     <span data-vera-settings data-oreo="@Draft.IsOreo" data-vera-ready="@(Draft.Ready ? "yes" : "no")" hidden></span>
+    @if (Draft.Pending)
+    {
+        <span class="set-hint oreo-unsaved" role="status">@ClientSettingsDraft.Text("游戏设置有未保存的更改", "Unsaved game settings")</span>
+    }
     @if (Draft.Error is { } error)
     {
         <span class="set-hint" role="status">@error</span>
@@ -12,5 +16,11 @@
 }
 
 @code {
-    public void Dispose() => Draft.Close();
+    protected override void OnInitialized() => Draft.PendingChanged += UpdateStatus;
+    private void UpdateStatus() => _ = InvokeAsync(StateHasChanged);
+    public void Dispose()
+    {
+        Draft.PendingChanged -= UpdateStatus;
+        Draft.Close();
+    }
 }

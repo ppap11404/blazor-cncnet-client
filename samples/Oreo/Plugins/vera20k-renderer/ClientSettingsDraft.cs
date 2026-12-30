@@ -10,6 +10,17 @@ internal sealed class ClientSettingsDraft(RendererProfile profile, IClientConfig
 {
     internal const string Auto = "auto";
     internal static readonly string[] FrameLimits = ["60", "90", "120", "144", "165", "240", "0"];
+    internal static readonly string[] VoxelModes = [Auto, "native", "surface", "mesh"];
+    internal static readonly string[] QualityLevels = [Auto, "off", "balanced", "full"];
+    internal string WindowMode
+    {
+        get => !Flag("FullScreen") ? "window" : Flag("ExclusiveFullscreen") ? "exclusive" : "borderless";
+        set
+        {
+            SetFlag("FullScreen", value is "borderless" or "exclusive");
+            SetFlag("ExclusiveFullscreen", value == "exclusive");
+        }
+    }
     internal string FrameLimit
     {
         get => Get("FrameLimit");
@@ -27,6 +38,18 @@ internal sealed class ClientSettingsDraft(RendererProfile profile, IClientConfig
         ("VERA", "Language", "zh-CN"), ("Options", "Difficulty", "1"),
         ("VERA", "HouseColorStrength", "1"), ("VERA", "BuildingProductionQueue", "no"),
     ];
+
+    private static readonly (string Section, string Key, string Default)[] OreoSettings =
+    [
+        ("VERA", "ExclusiveFullscreen", "no"), ("VERA", "Antialiasing", "0"),
+        ("VERA", "OreoVxl", Auto), ("VERA", "OreoWater", Auto),
+        ("VERA", "OreoLighting", Auto), ("VERA", "OreoEffects", Auto),
+        ("VERA", "OreoDx12Capture", "no"), ("VERA", "HdArt", "no"),
+        ("Audio", "InGameMusic", "yes"),
+    ];
+
+    private IEnumerable<(string Section, string Key, string Default)> Settings =>
+        IsOreo ? GameSettings.Concat(OreoSettings) : GameSettings;
 
     // The client reads these from RA2MD.ini, while Oreo reads its own live profile.
     private static readonly (string Section, string Key, string Default)[] OreoRanges =
@@ -92,7 +115,19 @@ internal sealed class ClientSettingsDraft(RendererProfile profile, IClientConfig
 
         try
         {
-            _values = profile.ReadSettings(IsOreo ? GameSettings.Concat(OreoRanges) : GameSettings);
+            _values = profile.ReadSettings(IsOreo ? Settings.Concat(OreoRanges) : Settings);
+            if (IsOreo)
+            {
+                foreach (string key in new[] { "ExclusiveFullscreen", "OreoDx12Capture", "HdArt", "InGameMusic" })
+                    SetFlag(key, Flag(key));
+                if (Get("Antialiasing") is not ("0" or "1" or "2")) Set("Antialiasing", "0");
+                foreach (string key in new[] { "OreoVxl", "OreoWater", "OreoLighting", "OreoEffects" })
+                {
+                    var allowed = key == "OreoVxl" ? VoxelModes : QualityLevels;
+                    var selected = Get(key).Trim().ToLowerInvariant();
+                    Set(key, allowed.Contains(selected) ? selected : Auto);
+                }
+            }
             FrameLimit = Get("FrameLimit");
             _values["GraphicsAPI"] = RendererProfile.Normalize(_values["GraphicsAPI"]);
             _values["GameResolution"] = ParseResolution(_values["GameResolution"], out var w, out var h) ? $"{w}x{h}" : Auto;
@@ -112,7 +147,14 @@ internal sealed class ClientSettingsDraft(RendererProfile profile, IClientConfig
     }
 
     internal string Get(string key) => _values[key];
-    internal void Set(string key, string value) => _values[key] = value;
+    internal event Action? PendingChanged;
+    internal bool Pending => IsOreo && _saved is { } saved && _values.Any(pair => saved[pair.Key] != pair.Value);
+    internal void Set(string key, string value)
+    {
+        bool before = Pending;
+        _values[key] = value;
+        if (before != Pending) PendingChanged?.Invoke();
+    }
     internal bool Flag(string key) => _values[key].Trim().ToLowerInvariant() is "yes" or "true" or "1" or "on";
     internal void SetFlag(string key, bool value) => Set(key, value ? "yes" : "no");
 
@@ -122,7 +164,7 @@ internal sealed class ClientSettingsDraft(RendererProfile profile, IClientConfig
             return;
 
         var ini = UserINISettings.Instance;
-        var updates = GameSettings.Where(setting => saved[setting.Key] != _values[setting.Key])
+        var updates = Settings.Where(setting => saved[setting.Key] != _values[setting.Key])
             .Select(setting => (setting.Section, setting.Key, Value: _values[setting.Key])).ToList();
         if (IsOreo)
         {
@@ -153,7 +195,9 @@ internal sealed class ClientSettingsDraft(RendererProfile profile, IClientConfig
             ini.IngameScreenWidth.Value = width;
             ini.IngameScreenHeight.Value = height;
         }
+        bool pending = Pending;
         _saved = new(_values);
+        if (pending) PendingChanged?.Invoke();
     }
 
     internal void Close()

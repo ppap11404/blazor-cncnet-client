@@ -27,3 +27,18 @@
 ) {
     display: none;
 }
+
+/* The host tracks its own draft separately from the renderer plugin. */
+.settings:has(.oreo-unsaved) .set-bar-status:not(.has-draft) { visibility: hidden; }
+.settings .oreo-unsaved { display: block; padding: 8px; color: var(--accent, #69e4fa); }
+.settings .oreo-presets { flex-wrap: wrap; gap: 12px; }
+.settings .oreo-presets .set-ctl { display: flex; flex-wrap: wrap; gap: 4px; }
+.settings .oreo-preset {
+    font: inherit; color: inherit; cursor: pointer; border: 1px solid #879fad61;
+    background: #09101955; padding: 6px 10px; border-radius: 4px;
+}
+.settings .oreo-preset:is(:hover,:focus-visible) { border-color: currentColor; }
+.settings .oreo-preset[aria-pressed="true"] {
+    border-color: currentColor; color: var(--cyan, var(--accent, #69e4fa));
+    background: color-mix(in srgb, currentColor 12%, transparent);
+}

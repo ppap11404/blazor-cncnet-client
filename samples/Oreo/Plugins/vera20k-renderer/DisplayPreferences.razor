@@ -22,6 +22,19 @@
     </div>
     @if (Draft.IsOreo)
     {
+        <div class="set-row" data-setting="VERA:WindowMode">
+            <div class="set-info">
+                <label for="oreo-window" class="set-name">@Text("窗口模式", "Window mode")</label>
+                <span class="set-hint">@Text("战役、遭遇战和联机共用。", "Shared by campaigns, skirmishes and online matches.")</span>
+            </div>
+            <div class="set-ctl">
+                <select class="set-select" id="oreo-window" @bind="Draft.WindowMode">
+                    <option value="window">@Text("窗口化", "Windowed")</option>
+                    <option value="borderless">@Text("无边框全屏", "Borderless")</option>
+                    <option value="exclusive">@Text("独占全屏", "Exclusive")</option>
+                </select>
+            </div>
+        </div>
         <div class="set-row" data-setting="VERA:FrameLimit">
             <div class="set-info">
                 <label class="set-name" for="oreo-frame-limit">@Text("战场帧率上限", "Battlefield FPS limit")</label>
@@ -39,6 +52,7 @@
     }
     @foreach (var (key, chinese, english) in Toggles)
     {
+        if (Draft.IsOreo && key == "FullScreen") continue;
         var id = $"vera-display-{key}";
         <div class="set-row" data-setting="@($"VERA:{key}")">
             <div class="set-info">
@@ -55,6 +69,10 @@
                 </label>
             </div>
         </div>
+    }
+    @if (Draft.IsOreo)
+    {
+        <GraphicsPreferences />
     }
 }
 

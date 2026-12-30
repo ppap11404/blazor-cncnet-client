@@ -1,0 +1,243 @@
+/* The WebView top layer keeps this independent of animated theme containers. */
+.oc-entry {
+    display:flex; align-items:center; gap:12px; padding:12px 16px; margin:8px;
+    font:inherit; text-align:left; line-height:1.4; color:inherit; cursor:pointer;
+    border:1px solid #92bfd662; background:linear-gradient(115deg,#1c455f80,#15232d33);
+    flex-shrink:0; border-radius:5px;
+}
+.oc-entry:hover { border-color:currentColor }
+.oc-entry>:nth-child(2){ flex:1 }
+.oc-entry-icon { font-size:26px; color:#ffcb80 }
+.oc-entry small { display:block; opacity:.75 }
+dialog.oc {
+    --bg:#0c141c; --panel:#111e28; --line:#273a47; --dim:#96aebd; --text:#f0f6fa;
+    --aqua:#8bdcd9; --amber:#ffc073; --surface:#182b37;
+    --gap:clamp(16px,2vw,36px);
+    color-scheme:dark; position:fixed; inset:0; box-sizing:border-box;
+    max-width:none; max-height:none; width:100vw; height:100dvh; padding:0; margin:0;
+    border:0; background:var(--bg); color:var(--text); overflow:hidden;
+    font:clamp(13px,1.04vw,18px)/1.55 "Microsoft YaHei UI","Microsoft YaHei",sans-serif;
+    text-align:left; letter-spacing:.01em; text-shadow:none; user-select:none;
+    -webkit-app-region:no-drag;
+}
+dialog.oc::backdrop { background:#0c141c }
+.oc * { box-sizing:border-box; scrollbar-width:thin; scrollbar-color:#395263 transparent }
+.oc :is(h1,h2,h3,p,em,small,span,i) { margin:0; padding:0; color:inherit; font-style:normal }
+.oc :is(h1,h2,h3) { font-weight:600; letter-spacing:.02em; line-height:1.35 }
+.oc button {
+    margin:0; padding:0; border:0; box-shadow:none; background:transparent; color:inherit;
+    font:inherit; line-height:1.45; cursor:pointer; white-space:normal; letter-spacing:inherit;
+    transition:color .13s, background-color .13s, border-color .13s;
+}
+.oc button:focus-visible,.oc-import:focus-within { outline:2px solid var(--amber); outline-offset:-2px }
+.oc button:disabled { cursor:default }
+.oc :is(.oc-secondary,.oc-primary,.oc-actions button):disabled { opacity:.48 }
+.oc button:not(:disabled):hover { color:#fff }
+.oc small { font-size:max(.85em,12px); color:var(--dim); display:block }
+.oc-shell { display:grid; grid-template-rows:clamp(55px,8.4vh,86px) 1fr; height:100%; width:100%; min-height:0 }
+.oc-header,.oc-rail>header,.oc-label,.oc-footer,.oc-item,.oc-kicker,.oc-brand,.oc-actions,.oc-switch,.oc-levels,.oc-tabs,.oc-facts>div {
+    display:flex;align-items:center;gap:1em
+}
+.oc-header {
+    background:#0e1922; padding:0 var(--gap); justify-content:space-between; border-bottom:1px solid var(--line);
+    -webkit-app-region:drag;
+}
+.oc-header button,.oc-switch { -webkit-app-region:no-drag }
+.oc-brand { gap:.67em }
+.oc-brand svg { color:var(--amber); width:2.05em }
+.oc-brand span { font:700 1.23em/1.1 "Segoe UI",sans-serif; letter-spacing:.17em }
+.oc-brand b { font-weight:500; font-size:1.08em; border-left:1px solid #49606e; padding-left:.9em; margin-left:.25em }
+.oc-switch { height:100%; gap:2.5em }
+.oc-switch button,.oc-tabs button { display:flex; position:relative; align-items:center; gap:.55em;height:100%; color:var(--dim); font-weight:600; white-space:nowrap }
+.oc-switch button.active,.oc-tabs button.active { color:var(--text) }
+.oc-switch .active::after,.oc-tabs .active::after { content:""; position:absolute; inset:auto 0 0; height:3px; border-radius:3px; background:var(--aqua) }
+.oc .oc-back { color:var(--dim); font-size:.94em; padding:.5em }
+.oc-layout { display:grid; min-height:0; grid-template-columns:clamp(198px,22.5vw,368px) minmax(0,1fr) }
+.oc-rail { min-height:0; display:flex; flex-direction:column; border-right:1px solid var(--line); background:#0e1922 }
+.oc-rail>header { justify-content:space-between; padding:clamp(12px,2.7vh,30px) var(--gap) 1em }
+.oc h2 { font-size:1.17em }
+.oc-rail h2 span,.oc-route h3 span { font:500 .9em/1.4 Consolas,monospace; color:var(--dim); padding-left:.45em }
+.oc-rail header button { color:var(--dim); font-size:1.35em; padding:0 3px }
+.oc-books { overflow:auto; flex:1; padding:0 max(10px,1vw); min-height:0 }
+.oc :is(.polar,.other) { --mark:#91e0e4; --tint:#24515e }
+.oc .power { --mark:#ffc17e; --tint:#66411f }
+.oc .signal { --mark:#c3aeff; --tint:#4c3e72 }
+.oc .oc-book,.oc .oc-stage {
+    display:flex; align-items:center; gap:clamp(8px,1vw,18px); width:100%; min-height:4.7em; text-align:left;
+    border:1px solid transparent; padding:.9em .88em; margin:0 0 .43em; border-radius:6px;
+}
+.oc-book .oc-symbol {
+    color:var(--mark); width:3.5em; height:3.5em; padding:.42em; flex-shrink:0;
+    background:linear-gradient(135deg,var(--tint),#0e1821); border:1px solid color-mix(in srgb,var(--mark) 25%,transparent);
+    border-radius:4px;
+}
+.oc :is(.oc-stage,.oc-book)>span:not(.oc-step) { flex:1; min-width:0 }
+.oc :is(.oc-stage,.oc-book) b { font-weight:600; line-height:1.65; display:block; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.oc :is(.oc-stage,.oc-book) i { opacity:0; font-size:1.36em; color:var(--aqua) }
+.oc :is(.oc-stage,.oc-book).selected i,.oc :is(.oc-stage,.oc-book):hover i { opacity:1 }
+.oc :is(.oc-stage,.oc-book,.oc-slot,.oc-levels button):not(:disabled):hover { background-color:#1d3441 }
+.oc :is(.oc-book,.oc-stage,.oc-slot).selected { background:#192e39; border-color:#41717d }
+.oc .oc-book.selected b { color:var(--aqua) }
+.oc-issues { margin:1em .5em; font-size:.9em; color:var(--amber); overflow-wrap:anywhere }
+.oc-issues summary {cursor:pointer}
+.oc-issues p { margin:.5em 0; color:#ccd7de }
+.oc-import {
+    display:block; position:relative; overflow:hidden; text-align:center; color:var(--text); padding:1.1em .5em;
+    margin:1.3em; background:#13232d; border:1px dashed #486575; border-radius:6px; cursor:pointer;
+}
+.oc-import:hover { border-color:var(--aqua); background-color:#19323e }
+.oc-import small { margin-top:.3em }
+.oc-import input { position:absolute; inset:0; height:100%; width:100%; opacity:0; cursor:pointer }
+.oc-import input::file-selector-button { cursor:pointer }
+.oc-main { display:flex; flex-direction:column; min-height:0; min-width:0; background:var(--bg) }
+.oc-hero {
+    isolation:isolate; position:relative; flex:0 0 clamp(148px,29vh,380px); padding:var(--gap);
+    background:radial-gradient(ellipse at 85% 60%,var(--tint),transparent 64%),#132935;
+    display:flex; align-items:center; overflow:hidden;
+}
+.oc-hero::after {
+    content:""; z-index:-1; position:absolute; inset:0;
+    background:linear-gradient(90deg,#0e1d28 0%,#10232f 31%,#0d202cf2 41%,#0f253280 61%,transparent 81%),
+               linear-gradient(0deg,#08141db0,transparent 40%);
+}
+.oc-cover { z-index:-2; position:absolute; right:0; top:0; width:62%; height:100%; object-fit:cover; object-position:48% 38% }
+.oc-graphic {
+    position:absolute; right:0; top:0; width:61%; height:100%; color:var(--mark);
+    background:radial-gradient(ellipse at center,transparent 8%,#08121f50),
+        repeating-radial-gradient(circle at 66% 50%, transparent 0 28px, color-mix(in srgb,var(--mark) 13%,transparent) 29px, transparent 30px);
+    z-index:-2;
+}
+.oc-graphic svg { position:absolute;right:11%;top:10%;width:46%;height:80%;stroke-width:1.1; opacity:.85 }
+.oc-copy { max-width:55%; min-width:0 }
+.oc-kicker { flex-wrap:wrap; gap:.8em; color:#b2c9d4; font-size:.86em; font-weight:500; letter-spacing:.05em;overflow:hidden;max-height:1.7em }
+.oc-kicker span { max-width:40%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap }
+.oc-kicker span:first-child { color:var(--mark) }
+.oc-kicker span+span::before { content:"/"; margin-right:.8em; color:#618095 }
+.oc h1 { font-size:clamp(30px,3.6vw,67px); letter-spacing:.08em; color:#fff; line-height:1.25; margin:.2em 0 .24em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }
+.oc-copy p { font-size:1em; line-height:1.75; color:#d3e3ea; display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden }
+.oc-tabs { border-block:1px solid var(--line); background:var(--panel); padding:0 var(--gap); flex:0 0 clamp(44px,7vh,68px);gap:2em;overflow:auto }
+.oc-tabs small { color:inherit; padding:.03em .52em; background:#304551; border-radius:4px; font-family:Consolas,monospace }
+.oc .oc-wallet { margin-left:auto; color:var(--amber); white-space:nowrap; font-size:.93em }
+.oc-wallet b { padding-left:.32em; font:600 1.24em/1.2 Consolas,monospace }
+.oc-body,.oc-missions,.oc-empty { flex:1; overflow:auto; min-height:0 }
+.oc-body { padding:var(--gap); background:#101c25 }
+.oc-missions { display:grid; grid-template-columns:minmax(196px,34%) 1fr }
+.oc-route,.oc-brief { min-height:0; overflow:auto; padding:clamp(14px,2.7vh,32px) var(--gap) }
+.oc-route { padding-inline:max(10px,1.5vw); background:#101c25; border-right:1px solid var(--line) }
+.oc h3 {color:var(--aqua);font-size:.98em;font-weight:600}
+.oc-route h3 { display:flex; align-items:center; justify-content:space-between; margin:0 .55em .95em; color:#cadbe4 }
+.oc .oc-stage { padding:.62em .78em; gap:.75em; min-height:4.2em }
+.oc .oc-stage.locked { color:#9bafbc }
+.oc-stage small { font-size:max(12px,.8em) }
+.oc .oc-step { font:500 1.18em/1.6 Consolas,monospace; color:#91a8b6 }
+.oc-stage.selected .oc-step { color:var(--aqua) }
+.oc .oc-label { justify-content:space-between; margin-bottom:.65em }
+.oc-label span { font-size:.87em; font-weight:500; color:var(--amber) }
+.oc-brief strong { display:block; font-size:1.11em; font-weight:600; line-height:1.65 }
+.oc-brief p, .oc-body p { font-size:.96em; line-height:1.75; color:#b8cad4; margin:.6em 0 1.25em;white-space:pre-line;overflow-wrap:anywhere }
+.oc-brief>h3 {margin:1.25em 0 .75em}
+.oc-levels { gap:.6em; margin-bottom:.65em; flex-wrap:wrap }
+.oc .oc-levels button { min-width:5em; font-size:.95em; padding:.45em 1.1em; background:#12212b; color:#afc4cf; border-radius:4px; border:1px solid #314754 }
+.oc .oc-levels .selected { color:var(--aqua); border-color:#699c9e; background:#193337 }
+.oc-brief>small { line-height:1.7 }
+.oc .oc-footer {
+    border-top:1px solid var(--line); justify-content:space-between; padding:.85em var(--gap);
+    min-height:clamp(66px,10.6vh,110px); background:#111e29;
+}
+.oc-footer>div:first-child { min-width:0 }
+.oc-footer>div:first-child span,.oc-footer>div:first-child b { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; display:block }
+.oc-footer>div:first-child span { font-size:.85em; color:var(--dim) }
+.oc-footer>div:first-child b { font-size:.99em; margin-top:.18em; font-weight:600 }
+.oc .oc-primary,.oc .oc-secondary { border-radius:5px; padding:.72em 1.3em; border:1px solid #425964; white-space:nowrap }
+.oc .oc-primary { min-width:11em; background:var(--amber); color:#261909; border-color:#ffcb85; font-size:1.08em; font-weight:700 }
+.oc .oc-primary span { font-size:1.2em; line-height:1 }
+.oc .oc-primary:not(:disabled):hover { background:#ffcf93; color:#281e10 }
+.oc .oc-secondary:not(:disabled):hover { background:#263743; border-color:#71929d }
+.oc-slot-grid {display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1em;margin-bottom:1.3em}
+.oc .oc-slot { text-align:left; padding:1.2em; border:1px solid #304550; border-radius:6px; background:#0f1b25;overflow-wrap:anywhere }
+.oc-slot>span { color:var(--dim); font-size:.94em }
+.oc-slot strong { display:block; margin:.7em 0 .25em; font-size:1.12em }
+.oc-slot em { float:right; color:var(--aqua) }
+.oc-slot progress { width:100%; height:.42em; display:block; accent-color:var(--aqua); margin-top:1em }
+.oc-metadata { color:var(--dim); margin-top:1.3em; border-top:1px solid var(--line); padding-top:1.25em;overflow-wrap:anywhere }
+.oc-metadata p { margin:.33em 0 }
+.oc-facts { display:grid; grid-template-columns:1fr 1fr; gap:.5em 1.7em }
+.oc-facts>div,.oc-item { justify-content:space-between; padding:.5em .1em; border-bottom:1px solid var(--line) }
+.oc-facts b { color:var(--aqua) }
+.oc-item { padding:.83em .25em }
+.oc-item:first-child { padding-top:0 }
+.oc-item em { color:var(--aqua); margin-left:1em; font-size:.85em; white-space:nowrap }
+.oc-item p { margin:.4em 0 }
+.oc-record h3 { margin-bottom:.6em }
+.oc-empty { display:grid; place-content:center; justify-items:center; gap:1em; text-align:center; color:var(--dim); padding:1em }
+.oc-empty h2 { color:var(--text) }
+.oc-flash { display:flex; align-items:center; gap:1em; justify-content:space-between; padding:.48em var(--gap); background:#143535; color:#a8ece4; font-size:.95em; max-height:15vh; overflow:auto; overflow-wrap:anywhere }
+.oc-flash.warn { background:#462d21; color:#ffd3ae }
+.oc-flash button { font-size:1.4em; width:1.6em }
+.oc-loading,.oc-shade {position:absolute;inset:0;background:#050c14a8;display:grid;place-items:center;z-index:4}
+.oc-loading {animation:oc-delay .28s both}
+.oc-loading>div,.oc-prompt { padding:1.75em 2em; border:1px solid #47606c; border-radius:9px; background:#12222d; box-shadow:0 14px 60px #0007 }
+.oc-loading>div {text-align:center}
+.oc-loading b {display:block;font-size:1.1em;margin:.3em auto}
+.oc-loading>div::before { content:"";display:block; width:1.8em; height:1.8em; margin:0 auto 1em; border:2px solid #50707f; border-top-color:var(--amber); border-radius:50%; animation:oc-spin 1.1s linear infinite }
+.oc-prompt { width:min(440px,85%); overflow-wrap:anywhere }
+.oc-prompt p { margin:.8em 0; color:#c7d9e2 }
+.oc-prompt .oc-actions { margin-top:1.8em; justify-content:flex-end }
+.oc-prompt .oc-primary { min-width:7em; font-size:1em }
+@keyframes oc-spin { to { transform:rotate(360deg) } }
+@keyframes oc-delay { from,65%{opacity:0} to {opacity:1} }
+@media (max-height:710px) {
+    .oc .oc-hero { flex-basis:clamp(114px,23vh,156px) }
+    .oc h1 { font-size:clamp(26px,5.6vh,38px); margin:.12em 0 }
+    .oc .oc-copy p { line-height:1.5; -webkit-line-clamp:2; font-size:.95em }
+    .oc .oc-route,.oc .oc-brief,.oc .oc-body {padding-block:1em}
+    .oc .oc-stage { min-height:3.6em; padding-block:.45em; margin-bottom:.24em }
+    .oc .oc-brief p {margin:.45em 0 .68em}
+    .oc .oc-brief>h3 { margin:.78em 0 .45em }
+    .oc .oc-footer {min-height:60px; padding-block:.5em}
+}
+@media (max-width:980px) {
+    .oc .oc-layout {grid-template-columns:180px minmax(0,1fr)}
+    .oc .oc-book {padding:.7em .52em;gap:.48em}
+    .oc .oc-book .oc-symbol { width:2.65em;height:2.65em;padding:.17em }
+    .oc .oc-book i,.oc .oc-stage i { display:none }
+    .oc .oc-tabs {gap:1.3em}
+    .oc .oc-missions {grid-template-columns:175px minmax(0,1fr)}
+    .oc .oc-copy {max-width:62%}
+    .oc .oc-stage { gap:.55em;padding-inline:.52em }
+    .oc .oc-import { margin:.85em }
+    .oc .oc-slot-grid {gap:.5em}
+    .oc .oc-slot {padding:.7em}
+    .oc .oc-actions {gap:.5em}
+    .oc .oc-levels button {min-width:3.7em;padding-inline:.72em}
+    .oc .oc-primary {min-width:8em}
+}
+@media(max-height:550px){
+    .oc .oc-shell {grid-template-rows:45px minmax(0,1fr)}
+    .oc .oc-tabs {flex-basis:38px}
+    .oc .oc-footer {min-height:54px}
+    .oc .oc-primary {font-size:1em;padding-block:.57em}
+    .oc .oc-brief,.oc .oc-route {padding-block:.72em}
+    .oc .oc-hero {flex-basis:100px}
+    .oc .oc-copy p {font-size:12px;line-height:1.4}
+    .oc .oc-cover {object-position:48% 34%}
+    .oc .oc-brief p {line-height:1.52;margin-block:.25em .5em}
+    .oc .oc-brief>h3 {margin:.5em 0 .38em}
+    .oc .oc-label {margin-bottom:.35em}
+    .oc .oc-levels {margin-bottom:.25em}
+    .oc .oc-levels button {padding-block:.35em}
+    .oc .oc-brief>small {line-height:1.5}
+    .oc .oc-import {padding:.6em 0}
+    .oc .oc-book {min-height:3.7em}
+}
+@media(max-width:745px){
+    .oc .oc-layout {grid-template-columns:140px minmax(0,1fr)}
+    .oc .oc-book .oc-symbol,.oc .oc-wallet,.oc .oc-import small,.oc .oc-copy .oc-kicker,.oc .oc-brand svg {display:none}
+    .oc .oc-tabs {gap:1em}
+    .oc .oc-missions {display:block}
+    .oc .oc-route {display:flex;gap:.4em;padding-block:.5em;overflow:auto}
+    .oc .oc-route h3,.oc .oc-route small {display:none}
+    .oc .oc-stage {min-width:130px; min-height:2.6em}
+    .oc .oc-slot-grid {grid-template-columns:1fr}
+}
+@media(prefers-reduced-motion:reduce){.oc *,.oc .oc-loading>div::before {animation:none; transition:none}}
